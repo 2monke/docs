@@ -42,12 +42,12 @@ Last re-derived: 2026-12-03. This is the reference for
 
 | Collection | Anonymous | Customer | Artist | Admin |
 | --- | --- | --- | --- | --- |
-| `announcements` | host | — | tenant | all* |
+| `announcements` | host | host | tenant | all* |
 | `artists` | all | all | own + studio roster | all |
 | `chat-messages` | — | own rooms | tenant | all* |
 | `chat-rooms` | — | own rooms | tenant | all* |
 | `commission-reviews` | host + pub | host + pub, own | tenant | all* |
-| `commission-seats` | host | — | tenant | all* |
+| `commission-seats` | host | host | tenant | all* |
 | `commission-settings` | host | host | tenant | all |
 | `commissions` | — | own | tenant | all* |
 | `connected-accounts` | — | own | own | all |
@@ -59,16 +59,16 @@ Last re-derived: 2026-12-03. This is the reference for
 | `media` (file fetch) | all | all | tenant | all* |
 | `notification-settings` | — | — | tenant | all |
 | `orders` | — | own | tenant | all* |
-| `pages` | host + visible | — | tenant | all* |
+| `pages` | host + visible | host + visible | tenant | all* |
 | `product-media` (metadata) | host | host | tenant | all* |
 | `product-media` (file fetch) | all | all | tenant | all* |
 | `product-reviews` | host + pub | host + pub, own | tenant | all* |
-| `product-types` | host | — | tenant | all* |
+| `product-types` | host | host | tenant | all* |
 | `products` | host + visible | host + visible | tenant | all* |
 | `push-subscriptions` | — | own | own | all |
 | `queue` | — | — | tenant | all* |
 | `raw-media` | host + public | own, host + public | tenant | all |
-| `sprints` | host | — | tenant | all* |
+| `sprints` | host | host | tenant | all* |
 | `studio-domains` | — | — | tenant | all |
 | `studios` | — | — | owner or assigned | all |
 | `themes` | — | — | tenant | all |
@@ -77,13 +77,13 @@ Last re-derived: 2026-12-03. This is the reference for
 
 ### Read notes
 
-> **Customers are not "anonymous with a session".** Several rules only
-> special-case *no user at all*: `announcements`, `sprints`, `commission-seats`,
-> `pages` and `product-types` fall through to `ownTenantOnlyQuery` for any
-> signed-in non-artist, which denies customers. Customers see those surfaces
-> through Server Components (Local API), not REST. `products`,
-> `commission-settings`, `media` and `product-media` deliberately treat
-> customers like visitors and host-scope them.
+> **Customers are treated like visitors on public collections.** Every public
+> read rule uses `isPublicVisitor(req.user)` — true for anonymous callers and
+> for `customers` — and then host-scopes. This was not always so: five rules
+> special-cased only *no user at all* and fell through to
+> `ownTenantOnlyQuery`, which denies any non-artist, so a signed-in customer saw
+> less than the same person logged out. Fixed in `fe5d36c0`; pinned by
+> `tests/int/anonymous-access.int.spec.ts`.
 
 - **`artists` is the only fully public collection.** It is a roster of public
   profiles (`name`, `avatar`, `bio`, `studios`); it has no email or credential
@@ -250,13 +250,11 @@ Collection-level access says *which rows*; these say *which columns*.
    dead code and their `read: () => true` rules never take effect.
 4. **`artists` is anonymous-readable by design** but it is also the one
    collection outside the tenant guard: there is no `host` scoping on it.
-5. **Customer REST access is asymmetric.** A signed-in customer is denied
-   `announcements`, `sprints`, `commission-seats`, `pages` and `product-types`
-   over REST, even though the storefront shows all of them. That is consistent
-   today because every storefront read goes through the Local API; it would
-   break if a client component started fetching those collections directly.
-   Aligning the rules (treat customers like visitors, as `products` does) would
-   remove the trap.
+5. **Customer and visitor access now agree on public collections.** A signed-in
+   customer receives exactly what an anonymous visitor on the same host
+   receives for `announcements`, `sprints`, `commission-seats`, `pages` and
+   `product-types`. `products`, `commission-settings`, `media` and
+   `product-media` already behaved this way.
 
 ## How this was verified
 
