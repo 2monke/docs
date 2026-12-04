@@ -8,15 +8,21 @@ decided: 2026-12-04
 
 # Pricing Sections as Page Blocks — Decision & Implementation Plan
 
-**Status:** DECIDED 2026-12-04. This revision supersedes the 2026-10-13 proposal in two
-places: the route fallback is now a **one-release migration window**, not a permanent
-model, and `pricesOrder` is replaced by block array order. Everything the earlier
-analysis established about the charging pipeline still holds (Appendix A).
+**Status:** DECIDED 2026-12-04, revised the same day for **fragment blocks**. This
+revision supersedes the 2026-10-13 proposal: the page is built from blocks that each
+show one commission type (optionally one category), `pricesOrder` is replaced by block
+order, and the Appearance controls in Commission Settings are removed. The earlier
+analysis of the charging pipeline still holds (Appendix A).
 
-**The decision:** pricing *presentation* moves onto the Prices page as a `priceList`
-block. Commission Settings keeps the prices themselves and the artwork. The
-auto-composed page and the Appearance controls inside a commission type are removed
-in the same release, after a migration has written the block for every studio.
+**The decision:** pricing *presentation* moves onto the Prices page as `priceList`
+blocks. One block = one fragment: a commission type, or a single category inside it.
+Commission Settings keeps the prices themselves and the artwork.
+
+**Deployment assumption:** migration first, then the app deploy, on the test
+environment. No legacy fallback branch is built — an empty Prices page is an explicit
+empty page, not "not migrated yet". This matters because with fragments, "no block"
+and "artist removed the block" are the same state, so a fallback would resurrect
+content the artist deleted.
 
 ---
 
@@ -30,11 +36,11 @@ Commission Settings through three implicit rules:
    style" hides the section — there is no control labelled *hide*.
 2. **Position is a hidden sort key.** `pricesOrder` orders the combined list; the
    artist's mental model is page order, and there is nothing on the page to reorder.
-3. **Categories are nested inside types but compete on one page.** A category added
-   under "Emotes" is not obviously competing for space with one under "Illustration".
+3. **Every priced category is on the page, always.** There is no way to show one type
+   above another, split them around an FAQ, or build a page from chosen fragments.
 
-The two failure modes this produces: "I added a category — why isn't it on my
-page?" and "why is this section at the bottom?".
+The two failure modes this produces: "I added a category — why isn't it on my page?"
+and "why is this section at the bottom?".
 
 **A second, separate defect lives in the same fields.** `layoutShowsItemImages` allows
 per-tier `exampleImages` uploads only for the `cards` layout, and
@@ -58,8 +64,9 @@ was never built.
 
 | Concern | Today | After |
 | --- | --- | --- |
-| Section visibility / order | `layout` non-empty + `pricesOrder` | Membership and order in the block's `sections` array, or `mode: 'all'` |
-| Layout, heading, note | `sections[].layout/heading/subtitle` | Block section fields |
+| Which categories appear, in what order | `layout` non-empty + `pricesOrder` | Blocks on the Prices page, in page order |
+| Layout | `sections[].layout` | Each block's `style` |
+| Section heading / note | `sections[].heading/subtitle` | Block `heading`/`note` (when the block names one category) |
 | Category key, label, `selectable` | Commission Settings | **Stay** |
 | Tier items, prices, descriptions | `pricingTiers` | **Stay** |
 | Tier sample artwork (`exampleImages`) | `pricingTiers[].exampleImages` | **Stay** |
@@ -81,77 +88,78 @@ the Model A rejection from the earlier analysis, unchanged.
 
 ---
 
-## 3. The block
+## 3. The block — one fragment per block
 
 Reuse the `priceList` slug — the renderer case, thumbnail and data-need row already
-exist. Real fields, all read by the renderer:
+exist. The block is scoped, not a container for every section:
 
 ```ts
 priceList (block)
-├── title          text            — optional heading above the list
-├── mode           select          — 'all' (default) | 'selected'
-├── layout         select          — default layout for categories (default: 'cards')
-└── sections       array           — only when mode = 'selected'
-    ├── categoryKey        text    — custom field: the studio's categories, grouped by type
-    ├── commissionTypeKey  text    — disambiguates a key reused by two types
-    ├── layout             select  — optional override of the block default
-    ├── heading            text    — defaults to the category label
-    └── note               text    — the old "Prices page note"
+├── commissionType  text   — custom field: the studio's commission types
+│                            empty = every type (legacy / Home behaviour)
+├── category        text   — custom field: categories of the chosen type
+│                            empty = every category of that type
+├── style           select — cards | showcase | panel | compact | list
+│                            (default 'cards'), the layout for this fragment
+├── heading         text   — replaces the category heading; shown when `category` is set
+└── note            text   — replaces the default subtitle; shown when `category` is set
 ```
 
-- **`mode: 'all'` preserves the property artists rely on today**: a priced category
-  appears without being added anywhere. New categories show up automatically.
-- **`mode: 'selected'`** is for a page that shows a subset, in a chosen order. Array
-  order is render order; drag-to-reorder replaces `pricesOrder`.
+- **A block with no scope shows everything**, which keeps the onboarding starter
+  block on the Home page working without a rewrite.
+- **A block scoped to a type** shows every category of that type in one style. Its
+  headings default to the category labels.
+- **A block scoped to one category** is the finest fragment: it carries that
+  category's heading and note. Stacking these reproduces today's page exactly,
+  including four different layouts.
+- **Several types in one block** is not offered: add another block. Page order is
+  block order, so this is the same act with native reordering, duplication and
+  deletion instead of a custom array UI.
 - **The gallery is not a block field.** It is read from the matching commission
-  section, so there is exactly one upload site per image set.
-- **`categoryKey` needs a custom select component** (options are tenant data, not a
-  static enum). Precedent: `SectionIconSelectField` on `sectionedContent`.
+  section (`sections[].images`), so there is exactly one upload site per image set.
+- **`category` needs a custom select component** filtered by the chosen type
+  (options are tenant data, not a static enum). Precedent for a tenant-data field:
+  `HeroRoundTypeField`; for a block-level custom select: `SectionIconSelectField`.
 
-Open question to settle in P1: section identity should be `{commissionTypeKey,
-categoryKey}` for the gallery and the picker, even though `pricingTiers` keys only on
-`categoryKey` — today two types that reuse a section key already share one price
-dictionary, and the block should not make that ambiguity more visible than it is.
+The field is `style`, not `layout`: `layout` on a block is already the hidden
+per-element geometry JSON written by live preview (`PagesBlocksField.tsx`) and read by
+the hero/carousel blocks, and `starter-block-layout.int.spec.ts` asserts `priceList`
+has no `layout` of its own.
 
 ---
 
 ## 4. Route and renderer
 
 - Add `PriceListBlock` to the `blocks` list in `Pages.ts`.
-- `/prices` renders the page's blocks and stops rendering `<PriceList>` directly;
-  `prices/page.tsx` drops the filter that removes `priceList` from `customBlocks`.
-- `BlocksRenderer` passes the block itself to `PriceList` (mode, sections, default
-  layout) and resolves each section against the pricing payload: items from
-  `pricingTiers`, gallery/`selectable` from `pricingSections`.
-- `PriceList`'s rendering contract is otherwise unchanged — the five layouts, the
-  "Request a slot" shortcut, and the default subtitles all stay.
-- Empty state: a Prices page with no `priceList` block shows nothing to visitors and
-  an instructive line in the Pages editor ("This page has no price list — add one").
-  That is the explicit replacement for the invisible auto-render.
-
-**Fallback window.** While the migration runs, `/prices` prefers a `priceList` block
-when present and otherwise renders the legacy auto-composed list from the still-stored
-`layout`/`pricesOrder` columns. This is a compatibility shim with a deletion date, not
-a supported configuration: the follow-up release removes the auto path, the filter in
-`fetchPricing`, and the columns together.
+- `/prices` renders the page's blocks only; the direct `<PriceList>` above them and
+  the filter that removed `priceList` from `customBlocks` are deleted.
+- `BlocksRenderer` resolves each `priceList` block against the pricing payload: scope
+  → the matching categories, `style` → each section's layout, `heading`/`note` →
+  overrides when the block names one category. It then renders `PriceList` with that
+  resolved section list.
+- `PriceList` keeps its five layouts, the "Request a slot" shortcut and the default
+  subtitles. It gains a block/embedded variant so several fragments on one page do
+  not each render the page-level container, ambient glow and `pb-40` — those stay on
+  the route, once.
+- A block whose scope matches no priced category renders nothing (as tiers without
+  items do today). The Pages editor shows that state so it is not mistaken for a bug.
 
 ---
 
-## 5. The `fetchPricing` split (the detail that makes the removal safe)
+## 5. The `fetchPricing` split
 
 One array currently serves two audiences: the prices page's presentation and the
 form's category galleries. Once `layout` no longer means "visible", those must split:
 
 - **`pricingSections`** becomes every category, in configuration order, carrying
-  `categoryKey`, `commissionTypeKey`, `sectionKey`, `selectable`, and resolved
-  `images` — no `layout`, no `pricesOrder` ordering. The form, the open-round cards
-  and the block all read this.
-- **Legacy presentation** is derived separately from the stored `layout`/`pricesOrder`
-  and used only by the fallback branch. It disappears with the columns.
+  `categoryKey`, `commissionTypeKey`, `sectionKey`, `label`, `selectable`, and
+  resolved `images` — no `layout`, no `pricesOrder` ordering. The form, the
+  open-round cards and the block all read this.
+- **Legacy presentation** is read directly from Commission Settings by the migration
+  and by the follow-up deletion. Nothing at request time depends on it after the flip.
 
-Removing the filter without this split would either hide galleries for categories off
-the page (today's behavior, and a latent bug) or make the legacy branch render every
-category. `open-round-cards.ts` already documents the post-change expectation —
+Removing the filter without this split would hide galleries for categories that are
+not on the page. `open-round-cards.ts` already documents the expectation —
 "categories with no prices-page layout follow in configuration order" — so this aligns
 the data with a contract the card builder was written for.
 
@@ -163,16 +171,18 @@ Delete (same release as the flip):
 
 - `CategoryCard.tsx` — the `Appearance` disclosure (`cs-appearance-*`).
 - `CategoryWizard.tsx` — the `StyleStep`; `category-wizard.ts` draft `style` and
-  `DEFAULT_CATEGORY_STYLE`; `CategoryStylePreview.tsx`.
+  `DEFAULT_CATEGORY_STYLE`; `CategoryStylePreview.tsx`. The wizard becomes
+  `name → form`, and the category gallery uploader moves into the final step, so a
+  category can still be created with artwork.
 - `types.ts` — `CATEGORY_LAYOUT_OPTIONS`, `layoutBadgeLabel`, `layoutShows*`,
-  `CATEGORY_WIZARD_STYLE_OPTIONS`. The layout list moves next to the block definition.
+  `CATEGORY_WIZARD_STYLE_OPTIONS`. The style list moves next to the block definition.
 - `CommissionSettingsAdminView.tsx` — load, save, field-update and default paths for
   `layout`/`heading`/`subtitle`/`pricesOrder`.
 - `settings-helpers.ts` — the same four fields in the dirty snapshot.
 - Templates and creation: `commission-type-templates.ts`, `default-preset-types.ts`,
   `create-commission-type.action.ts` (`layout`, `pricesOrder`).
 - Seeds: `seedGlobals.ts` (4 studios) and `api/seed/route.ts` (4) — they write section
-  layouts today; they must seed a `priceList` block on the Prices page instead (§7).
+  layouts today; they must seed `priceList` blocks on the Prices page instead (§7).
 - Tour copy: `curriculum.ts` — "Your tiers become the price sheet on /prices
   automatically" and "Your /prices page stays empty until the first tier exists".
 
@@ -182,80 +192,82 @@ code revert is a rollback, not a data restore. A follow-up migration drops them.
 
 **Replacement affordance — the page-status line.** The Appearance disclosure's slot on
 the category card becomes a read-only status: *"On Prices: Big cards"* or *"Not on the
-Prices page — add it"*, linking to the Prices page editor. This is what answers the
+Prices page — add a block"*, linking to the Prices page editor. This answers the
 original confusion directly: the settings screen states which page a category is on
 instead of implying every category is on it. It stays out of the header — an earlier
-"View Prices" button was deliberately removed from the sticky bar, and that decision
-stands.
+"View Prices" button was deliberately removed from the sticky bar.
 
 ---
 
 ## 7. Sequencing — the flip is atomic
 
-1. **Block (no behavior change).** Real fields, `Pages.ts` entry, renderer wiring, and
-   a data-need classification test. `/prices` still auto-renders.
-2. **Migration.** For every studio, write a `priceList` block onto the Prices page
-   from the current presented sections, in `pricesOrder` order, carrying layout,
-   heading and note. Idempotent: skip a page that already has a `priceList` block.
-   Any existing `priceList` block on another page (the onboarding starter pattern
-   puts one on Home) is filled the same way so its look does not change.
-3. **Flip.** `/prices` prefers the block; keep the legacy branch for this release.
-   Split `pricingSections` per §5. Update seeds to write the block.
-4. **Remove Appearance** (§6) — UI, wizard, dirty fields, templates. Columns stay.
-5. **Follow-up release.** Delete the fallback branch, the legacy presentation
-   derivation, and the four columns/migration.
+1. **Block (no behavior change).** Real fields, `Pages.ts` entry, renderer + resolver,
+   and a block data-need classification test. `/prices` still auto-renders.
+2. **Schema migration.** Creates `pages_blocks_price_list` and its style enum, plus
+   the `pages` relationship rows Payload needs. Generated from
+   `payload generate:db-schema`, not hand-written.
+3. **Data migration.** For every page holding a `priceList` block (the Prices page and
+   the onboarding Home block): read the studio's Commission Settings, and replace the
+   block with one block per currently presented category, in `pricesOrder` order,
+   carrying `layout → style`, `heading`, `subtitle → note`. Idempotent: skip pages
+   whose blocks already carry a scope. Renumber `_order` so surrounding blocks keep
+   their positions.
+4. **Flip.** `/prices` renders blocks only; `fetchPricing` splits per §5; seeds write
+   fragment blocks.
+5. **Remove Appearance** (§6) — UI, wizard, dirty fields, templates. Columns stay.
+6. **Follow-up release.** Drop the four columns with a migration.
 
-Steps 2–4 belong to one release: shipping 4 without 2 empties every studio's prices
-page, and shipping 3 without 4 leaves two editors for the same look.
+Steps 3–5 belong to one release: shipping 5 without 3 empties every studio's prices
+page, and shipping 4 without 5 leaves two editors for the same look.
 
 ---
 
 ## 8. Seeds, tour, tests
 
-**Seeds.** `seedGlobals.ts` and `api/seed/route.ts` should seed `mode: 'selected'`
-with the four existing sections (cards / showcase / panel / compact, their headings
-and order), so a fresh studio's page matches today's output exactly. The onboarding
-starter pattern's Home block needs no change: with no fields it defaults to
-`mode: 'all'` and renders the same list as a second door.
+**Seeds.** `seedGlobals.ts` and `api/seed/route.ts` seed one block per existing
+section (four for the demo studio), preserving order, style, heading and note. A fresh
+studio's page matches today's output exactly.
 
 **Tour.** Rewrite the two `pricing-tiers` tips and the `prices-faq` step to point at
-the block: tiers still feed the sheet, but the page's shape lives in the Pages editor.
+the blocks: tiers still feed the sheet, but the page's shape lives in the Pages editor.
 `docs/setup-tour-content-plan.md` carries the same claim and must move with it.
 
 **Tests.** Retire the appearance pins in `commission-settings-mobile.int.spec.ts`
 (`cs-appearance-*`), `category-wizard.int.spec.ts`, `category-wizard-flow.int.spec.ts`.
-Add: block field shape; block → `PriceList` resolution for `all` and `selected`;
-route prefers the block; legacy fallback (deleted with it); `pricingSections` includes
-unpresented categories; starter-block-layout no longer asserts `priceList` has no
-layout.
+Add unit coverage for the scope resolver (no scope / type / type+category / unknown
+keys / heading-note overrides), and integration coverage for: block field shape;
+route renders blocks only; `pricingSections` includes every category; the block data
+need.
 
 ---
 
 ## 9. Risks
 
-- **A selected-mode block hides a new category.** Mitigated by the status line in
-  §6; `mode: 'all'` is the default precisely to keep auto-appearance.
-- **Two ways to render during the window.** Timeboxed to one release and tracked by
-  the phase list; a permanent fallback is the failure mode this revision exists to
-  avoid.
-- **A deleted block empties the page.** Acceptable because it is explicit and
-  undoable; the Pages editor empty state must say so.
+- **An empty scope shows more than the artist expects.** A block added with no scope
+  shows every priced category; the admin field descriptions say so, and scoping is
+  one select away.
+- **A scoped block hides new categories.** If a block names a type, new categories of
+  that type appear automatically; if it names a single category, they do not. That is
+  the intended distinction, stated in the field description.
+- **Duplicated blocks show duplicated prices.** Allowed deliberately (two fragments,
+  two places); a page with the same category twice is visible in the editor.
 - **Media caveat**: gallery swaps can lag in live preview until save — existing,
   documented behavior, not introduced here.
-- **Rollback**: columns retained one release; migration is additive and idempotent.
+- **Rollback**: columns retained one release; the data migration is additive and
+  idempotent, and re-running the old code still renders from those columns.
 
 ---
 
 ## 10. Acceptance criteria
 
 - `/prices` renders only from page blocks; no `layout`-driven filtering anywhere.
+- A fresh studio seeded by the fixtures renders the same sections, order, styles,
+  headings and notes as before the change.
 - Commission Settings has no appearance controls and no layout in its dirty check.
-- Tier and category artwork uploads work regardless of layout, and the form still
-  shows tier-first, gallery-second previews for categories that are not on the page.
-- A studio created by the seeds renders the same sections, order and layouts as
-  before the change.
+- Tier and category artwork uploads work regardless of style; the form still shows
+  tier-first, gallery-second previews for categories that are not on the page.
+- The category wizard still lets an artist attach artwork at creation.
 - Tour copy no longer claims the page composes itself.
-- The follow-up release's deletion list is written down before the flip ships.
 
 ---
 
@@ -268,7 +280,7 @@ layout.
   template, and that remains a separate schema decision.
 - It does not touch the type/rounds/checklist information architecture. If settings
   later become one workspace per commission type, the page-status line from §6 lives
-  on the type page, and the block stays the single place that decides what the page
+  on the type page, and the blocks stay the single place that decides what the page
   shows.
 
 ---
@@ -287,10 +299,10 @@ Media swaps and server-resolved artwork can lag until save — a documented cave
 new work. No Payload drafts are involved; server-rendered draft previews would be a
 separate project and are not required by this decision.
 
-**Where this revision differs from the original proposal.** (1) The route fallback is
-a deletion-dated migration shim, not a supported permanent model. (2) Array order
-replaces `pricesOrder`; the number field disappears with the columns. (3) A single
-block with `mode: 'all' | 'selected'` replaces "one block instance per category
-section". (4) The removal of the Appearance controls from Commission Settings is part
-of this decision rather than an optional P2. (5) Category galleries and tier artwork
-are explicitly out of scope for the move.
+**Where this revision differs from the original proposal.** (1) A page is built from
+**fragment blocks** — one commission type or one category each — rather than one block
+holding an internal section list. (2) Array/block order replaces `pricesOrder`. (3)
+There is no permanent auto-render or fallback: migration precedes deploy, and an empty
+page is explicit. (4) The removal of Appearance from Commission Settings is part of
+this decision. (5) Category galleries and tier artwork are explicitly out of scope for
+the move.
