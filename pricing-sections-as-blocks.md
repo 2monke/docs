@@ -264,6 +264,8 @@ layout.
 - It does not move prices out of Commission Settings, and it does not add page-level
   drafts.
 - It does not make the block the source of category artwork or `selectable`.
+- It does not make the workflow checklist per commission type; it stays one studio
+  template, and that remains a separate schema decision.
 - It does not touch the type/rounds/checklist information architecture. If settings
   later become one workspace per commission type, the page-status line from §6 lives
   on the type page, and the block stays the single place that decides what the page
