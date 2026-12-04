@@ -220,13 +220,25 @@ instead of implying every category is on it. It stays out of the header — an e
 Steps 3–5 belong to one release: shipping 5 without 3 empties every studio's prices
 page, and shipping 4 without 5 leaves two editors for the same look.
 
+**System-context writes.** The data migration updates pages with the Local API and no
+session user. Two hooks had to hold up under that: `enforcePageTypeRules` queried the
+studio's pages with access applied, and `getPages` swallows the resulting 403 into an
+empty result — so the "only one Prices page" check silently did nothing and logged an
+error. It now bypasses access when there is no session user (trusted system writes)
+and keeps it applied for signed-in callers. The migration also names each page's
+`tenant` in the update, because `associateTenant` fills an empty tenant from the
+request, and a migration request has no host.
+
 ---
 
 ## 8. Seeds, tour, tests
 
 **Seeds.** `seedGlobals.ts` and `api/seed/route.ts` seed one block per existing
 section (four for the demo studio), preserving order, style, heading and note. A fresh
-studio's page matches today's output exactly.
+studio's page matches today's output exactly. `createDefaultPagesForTenant` seeds a
+single unscoped `priceList` block on a new studio's Prices page, so onboarding still
+opens with a working price sheet (it renders nothing until a tier exists); splitting
+it into fragments is the artist's edit, made in Pages.
 
 **Tour.** Rewrite the two `pricing-tiers` tips and the `prices-faq` step to point at
 the blocks: tiers still feed the sheet, but the page's shape lives in the Pages editor.
@@ -254,11 +266,25 @@ need.
 - **Media caveat**: gallery swaps can lag in live preview until save — existing,
   documented behavior, not introduced here.
 - **Rollback**: columns retained one release; the data migration is additive and
-  idempotent, and re-running the old code still renders from those columns.
+  idempotent (it skips a page that already carries a scoped block), and re-running the
+  old code still renders from those columns.
 
 ---
 
-## 10. Acceptance criteria
+## 10. Implementation status (2026-12-04)
+
+Shipped: the block and its scope picker, the Pages registration, the renderer +
+resolver, the `fetchPricing` split, `/prices` rendering blocks only, the schema and
+data migrations, seed fragments, and the start-of-life block in `createDefaultPages`.
+`yarn migrate` on the test DB applied both migrations; the only error it logged was the
+system-context access failure described in §7, fixed in the same pass with a spec.
+
+Not yet shipped: §6 (Appearance removal) and the follow-up column drop. Until §6
+lands, Commission Settings still shows controls that no longer affect the page.
+
+---
+
+## 11. Acceptance criteria
 
 - `/prices` renders only from page blocks; no `layout`-driven filtering anywhere.
 - A fresh studio seeded by the fixtures renders the same sections, order, styles,
@@ -271,7 +297,7 @@ need.
 
 ---
 
-## 11. What this does not do
+## 12. What this does not do
 
 - It does not move prices out of Commission Settings, and it does not add page-level
   drafts.
