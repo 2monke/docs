@@ -14,7 +14,7 @@ show one commission type (optionally one category), `pricesOrder` is replaced by
 order, and the Appearance controls in Commission Settings are removed. The earlier
 analysis of the charging pipeline still holds (Appendix A).
 
-**The decision:** pricing *presentation* moves onto the Prices page as `priceList`
+**The decision:** pricing *presentation* moves onto the Prices page as `commissionPricing`
 blocks. One block = one fragment: a commission type, or a single category inside it.
 Commission Settings keeps the prices themselves and the artwork.
 
@@ -54,7 +54,7 @@ where each set appears.
 **The seam is already half-built.** `src/blocks/PriceList.ts` exists but declares a
 single `title` field that the renderer never reads, `Pages.ts` does not offer the
 block, and `prices/page.tsx` filters it out to avoid double rendering.
-`BLOCK_DATA_NEEDS` already maps `priceList → ['pricing', 'activeSprints']`, and
+`BLOCK_DATA_NEEDS` already maps `commissionPricing → ['pricing', 'activeSprints']`, and
 `BlocksRenderer` already has the case. The data plumbing exists; the editable surface
 was never built.
 
@@ -90,11 +90,15 @@ the Model A rejection from the earlier analysis, unchanged.
 
 ## 3. The block — one fragment per block
 
-Reuse the `priceList` slug — the renderer case, thumbnail and data-need row already
-exist. The block is scoped, not a container for every section:
+The block is `commissionPricing`: it presents one commission type, or one category
+inside it, with the prices the artist set. (It shipped as `priceList` and was renamed
+before release — "price list" described the whole page, not the fragment, and said
+nothing about the commission information it actually shows.) The renderer case,
+thumbnail and data-need row carried over with the name. The block is scoped, not a
+container for every section:
 
 ```ts
-priceList (block)
+commissionPricing (block)
 ├── commissionType  text   — custom field: the studio's commission types
 │                            empty = every type (legacy / Home behaviour)
 ├── category        text   — custom field: categories of the chosen type
@@ -123,8 +127,17 @@ priceList (block)
 
 The field is `style`, not `layout`: `layout` on a block is already the hidden
 per-element geometry JSON written by live preview (`PagesBlocksField.tsx`) and read by
-the hero/carousel blocks, and `starter-block-layout.int.spec.ts` asserts `priceList`
-has no `layout` of its own.
+the hero/carousel blocks, and `starter-block-layout.int.spec.ts` asserts
+`commissionPricing` has no `layout` of its own.
+
+**Previewing one block shows one block.** The editor's open block drives a live-preview
+filter that used to match on block *type* — harmless while a type appeared once per
+page, wrong the moment the Prices page held several fragments of the same type.
+Isolation now resolves an identity in order: row id, then row index (the moment after
+duplication, before Payload assigns an id), then type (a preview restored from a
+`?preview=<type>` URL). Nothing matching — a deleted block, a stale selection — shows
+the page rather than a blank one. The in-preview picker lists each row separately and
+names same-type fragments by their scope (`Commission Pricing · backgrounds`).
 
 ---
 
@@ -132,8 +145,8 @@ has no `layout` of its own.
 
 - Add `PriceListBlock` to the `blocks` list in `Pages.ts`.
 - `/prices` renders the page's blocks only; the direct `<PriceList>` above them and
-  the filter that removed `priceList` from `customBlocks` are deleted.
-- `BlocksRenderer` resolves each `priceList` block against the pricing payload: scope
+  the filter that removed `commissionPricing` from `customBlocks` are deleted.
+- `BlocksRenderer` resolves each `commissionPricing` block against the pricing payload: scope
   → the matching categories, `style` → each section's layout, `heading`/`note` →
   overrides when the block names one category. It then renders `PriceList` with that
   resolved section list.
@@ -182,7 +195,7 @@ Delete (same release as the flip):
 - Templates and creation: `commission-type-templates.ts`, `default-preset-types.ts`,
   `create-commission-type.action.ts` (`layout`, `pricesOrder`).
 - Seeds: `seedGlobals.ts` (4 studios) and `api/seed/route.ts` (4) — they write section
-  layouts today; they must seed `priceList` blocks on the Prices page instead (§7).
+  layouts today; they must seed `commissionPricing` blocks on the Prices page instead (§7).
 - Tour copy: `curriculum.ts` — "Your tiers become the price sheet on /prices
   automatically" and "Your /prices page stays empty until the first tier exists".
 
@@ -206,7 +219,7 @@ instead of implying every category is on it. It stays out of the header — an e
 2. **Schema migration.** Creates `pages_blocks_price_list` and its style enum, plus
    the `pages` relationship rows Payload needs. Generated from
    `payload generate:db-schema`, not hand-written.
-3. **Data migration.** For every page holding a `priceList` block (the Prices page and
+3. **Data migration.** For every page holding a `commissionPricing` block (the Prices page and
    the onboarding Home block): read the studio's Commission Settings, and replace the
    block with one block per currently presented category, in `pricesOrder` order,
    carrying `layout → style`, `heading`, `subtitle → note`. Idempotent: skip pages
@@ -236,7 +249,7 @@ request, and a migration request has no host.
 **Seeds.** `seedGlobals.ts` and `api/seed/route.ts` seed one block per existing
 section (four for the demo studio), preserving order, style, heading and note. A fresh
 studio's page matches today's output exactly. `createDefaultPagesForTenant` seeds a
-single unscoped `priceList` block on a new studio's Prices page, so onboarding still
+single unscoped `commissionPricing` block on a new studio's Prices page, so onboarding still
 opens with a working price sheet (it renders nothing until a tier exists); splitting
 it into fragments is the artist's edit, made in Pages.
 
@@ -281,6 +294,12 @@ system-context access failure described in §7, fixed in the same pass with a sp
 
 Not yet shipped: §6 (Appearance removal) and the follow-up column drop. Until §6
 lands, Commission Settings still shows controls that no longer affect the page.
+
+Renamed after the first migration run: `priceList` → `commissionPricing`, table
+`pages_blocks_price_list` → `pages_blocks_commission_pricing`. `20261204_190000` now
+creates the final names (so a fresh database never sees the old ones) and
+`20261204_200000` renames an already-migrated database in place, carrying its rows,
+order and page assignments across.
 
 ---
 
