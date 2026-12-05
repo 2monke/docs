@@ -462,6 +462,22 @@ The token contract test changed shape with this: it used to pin the hex, which w
 have blocked any future palette work while proving nothing about legibility. It now
 parses `--ap-accent-500`, computes WCAG contrast against white, and fails below 4.5:1.
 
+### 9.C.ii One colour for icons (2026-12-05)
+
+The admin carried four per-area hues — green for Content, pink for Design, blue for
+Settings, gold for Shop — plus a fourth palette in the quick-action row, justified in a
+token comment as "wayfinding only". Measured against the boards, that is not what they
+do: every icon tile, count pill and hover border there is the single violet.
+
+Wayfinding by colour only works once the reader has learned the mapping, and until then
+four hues make a row of four shortcuts read as four unrelated features. All tiles now
+resolve `--area-accent` / `--qa-accent` to `--ap-accent-500`, and the `--ap-area-*`
+tokens are deleted rather than left unread — a palette nothing consumes is how the next
+drift starts.
+
+One exception, kept deliberately and asserted in the spec: the Discord tile holds its
+brand mark. A third-party logo is an identity, not a category.
+
 ### 9.D Hard constraints inherited from the codebase
 
 - **Mobile-first**: 44 px targets, one step per screen, stepper collapses to dots +
