@@ -332,7 +332,10 @@ The explicit flag is what lets the UI say "inherit" and mean it.
 - `curriculum.ts`: `pricing-tiers` → list (anchored on the New-type button),
   `slots-and-currency` → `view=rounds`, `queue-workflow` → `view=defaults`
   (anchored on the workflow row), `ai-guidelines` → step 1.
-- `DashboardQuickActions`: `?tab=rounds` → `?view=rounds`.
+- `DashboardQuickActions`: `?tab=rounds` → the landing (`/admin/commission-settings`).
+  It first went to `?view=rounds`; that assumed the artist had already finished the
+  offering, so the one dashboard entry point skipped the screen that says what is
+  missing. The rounds panel is one click from the list.
 - `data-guide-target` anchors keep their names (`pricing-tiers`, `workflow-checklist`,
   `cs-rounds`, `cs-ai-guidelines`, `cs-seat-inventory`) so `tests/int/tour-anchors`
   keeps passing; only their hosts move.
