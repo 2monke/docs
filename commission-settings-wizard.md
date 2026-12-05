@@ -510,6 +510,26 @@ scroll.
 P0 is a bug fix. P1+P2 are reversible by reverting a component; P3 is reversible by
 ignoring the new field (it defaults to inherit).
 
+### 10.B Creating an offering asks how it is sold (2026-12-05)
+
+Reported after the wizard shipped: creating a new commission type gave no way to choose
+between open slots and a slot map.
+
+The cause was not a regression from the redesign — the old type selector never had a
+picker either; `addCustomType` took only a name — but the redesign made "New commission
+type" the primary path, so the gap became the first thing an artist hits. §4 of this
+document also asserted the slot style "is set at creation", which was never built.
+
+Now `?view=new` renders `NewCommissionTypePanel`: name, then the two ways to sell, each
+with its consequence spelled out, and one line saying the choice cannot change later
+(rounds bind to the type; a seat map is inventory a customer may already have booked).
+The created type carries `slotMode` explicitly instead of relying on the accidental
+default, and the wizard header names it (`Slot map · sold per slot`).
+
+Pinned by `tests/int/new-commission-type.int.spec.ts` (both choices reach `onCreate`,
+radio semantics, unnamed submissions refused) and the route spec's round-trip of
+`view=new`.
+
 ### 10.A Implementation status (2026-12-05)
 
 Shipped: `8c2aa282`-era P0 plus the redesign and the workflow layer. Specifically:
