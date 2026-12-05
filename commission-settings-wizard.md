@@ -1,0 +1,438 @@
+---
+status: plan
+collections: [commission-settings, sprints, queue, pages]
+features: [commissions, pricing, studio-settings]
+reviewed: false
+decided: 2026-12-05
+---
+
+# Commission Settings — one offering, three layers
+
+**Status:** PLAN. Nothing implemented.
+
+**The ask:** replace the three tabs (Types & Pricing / Rounds / Checklist) with a list
+of commission offerings. An artist picks one or creates one, sets its fields, chooses a
+workflow (own or inherited), then plans its round — "matryoshka style", each layer
+opening into the next.
+
+---
+
+## 1. Why the tabs feel complicated
+
+They are not three views of one thing. They are three **different objects** presented
+as peers:
+
+| Tab | What it actually is | Saved by |
+| --- | --- | --- |
+| Types & Pricing | fields on the `commission-settings` document | the sticky Save bar |
+| Rounds | separate `sprints` documents | immediate action calls |
+| Checklist | one array on the same settings document | the same Save bar |
+
+So a tab change also changes what "Save" means, which object you are editing, and
+whether leaving loses work. On top of that the three tabs answer questions in an order
+the artist does not think in: they think *"Illustration — what does it cost, how do I
+make it, when can people book it?"*, not *"where does the type catalog live"*.
+
+The live evidence for the confusion is already in the code: `toggleCommissionsOpen`
+answers a missing round with *"Plan a commission round with at least one commission
+type in Commission Settings → Rounds"*, and the round drawer grew a "create a type from
+a template" escape hatch because the type lives somewhere else. Two dead ends that exist
+only because the objects were split across tabs.
+
+**The model that fixes it:** an offering (one commission type) owns its three layers —
+offer, workflow, round. The landing screen is the list of offerings. Tabs disappear;
+layers replace them.
+
+---
+
+## 2. The shape
+
+```
+/admin/commission-settings                     ← offerings list (the landing)
+  ├─ + New commission type                     ← wizard, 3 steps
+  ├─ Studio defaults                           ← slots, per-customer limit, default workflow, AI rules
+  ├─ All rounds                                ← the existing rounds panel, one click away
+  └─ [Illustration]                            ← one card per offering
+        ├─ 1 · Offer      prices, categories, artwork, estimator rules
+        ├─ 2 · Workflow   inherit the studio workflow or write one for this type
+        └─ 3 · Round      plan it, or open it now
+```
+
+Every card is the same doll. New offerings walk through the three layers in order;
+existing ones open at the layer that needs attention, and every layer stays reachable
+from the stepper.
+
+---
+
+## 3. Landing — the offerings list
+
+```
+Commission Settings
+One card per thing you sell: what it costs, how you make it, and when it opens.
+
+[ + New commission type ]
+
+Your offerings
+
+┌────────────────────────────────────────────────────────────────┐
+│ Illustration                                       Open slots   │
+│ 3 categories · €35 – €150                                      │
+│ Studio workflow · Live: Autumn batch                Edit  →     │
+└────────────────────────────────────────────────────────────────┘
+
+┌────────────────────────────────────────────────────────────────┐
+│ YCH                                                Slot map     │
+│ No prices yet — slot prices live on the round                  │
+│ Studio workflow · No round             Next: plan a round →    │
+└────────────────────────────────────────────────────────────────┘
+
+──────────────────────────────────────────────────────────────────
+Studio defaults    5 slots · 1 per customer · 4-step workflow   Edit →
+All rounds         2 live · 1 planned                            Open →
+```
+
+**Card anatomy** — four lines at most:
+
+1. **Name + slot-style chip.** `Open slots` / `Slot map` (the existing YCH distinction,
+   named rather than hidden).
+2. **Offer summary.** `3 categories · €35 – €150`, or `No prices yet`. A seat type says
+   its prices live on the round instead of showing a misleading "no prices".
+3. **Workflow + round state.** `Studio workflow · Live: Autumn batch`. This is the
+   sentence the tabs could never say: both layers on one line.
+4. **One action.** `Edit →` for a complete offering; the *next unfinished layer* for an
+   incomplete one (`Next: add prices →`, `Next: plan a round →`).
+
+The bottom two rows are destinations, not tabs: **Studio defaults** (the studio-wide
+values that have no offering of their own) and **All rounds** (campaigns span types, and
+"what is live right now" is a real question a card list cannot answer alone).
+
+**Empty state.** With zero offerings the list is not shown. The landing renders the
+starter picker instead: three preset cards (Illustration, YCH, Emotes) each stating what
+it creates — *"Illustration — 3 categories, 9 sample prices"* — plus **From scratch**.
+Picking one opens the wizard at step 1, prefilled. Same component the "New commission
+type" button opens; the empty state is just its largest size.
+
+**Order.** Array order, which is the order the type selector bar had. Drag-to-reorder is
+a later phase; P1 keeps the stored order and shows it honestly.
+
+---
+
+## 4. The wizard — three questions
+
+Shared chrome: `‹ All offerings` back-link, offering name as the page title, the
+slot-style chip, and a stepper.
+
+```
+Illustration                                        Open slots
+(1) Offer ─────── (2) Workflow ─────── (3) Round
+```
+
+- Current step: ring + bold label + `aria-current="step"`.
+- Completed steps: filled with a check, clickable (jump back).
+- Future steps: muted, not clickable — you cannot skip a layer that has not been saved.
+- Mobile: three dots + `Step 1 of 3 · Offer`; labels collapse, the text carries the name.
+- No colour-only state: the check and `aria-current` carry it too.
+- Step change: 180 ms horizontal slide in the direction of travel, disabled under
+  `prefers-reduced-motion` (the tab panel already does this; keep the grammar).
+- Focus moves to the step's **question heading** (`tabIndex={-1}`), so the artist reads
+  the question before tabbing into the first field.
+
+### Step 1 — Offer
+
+> **What are you selling, and for how much?**
+
+```
+Basics
+  Type name        [ Illustration                    ]
+  Slot style       ● Open slots   ○ Slot map (YCH, adoptables)   ← read-only once created
+
+Prices
+  ┌ Drawing Tier · 3 prices · €35 – €95                        ⌄ ┐   ← collapsed by default
+  │   Headshot / Icon        €35      Add photo                 │
+  │   Half Body              €60      Add photo                 │
+  │   Full Body              €95      Add photo                 │
+  └ + Add price item                                           ┘
+  ┌ Backgrounds · 2 prices · €0 – €40                          ⌄ ┐
+  └ + Add category                                               ┘
+
+Estimator (optional)  ▸ Pricing rules                            ← collapsed
+```
+
+- **One category expanded at a time.** Today every category renders its full tier list,
+  which is why the screen is a wall. A one-line summary (`name · count · range`) with a
+  chevron keeps the step scannable; the open one shows the tier rows exactly as they are
+  now, including drag order, artwork and the "Add price item" button.
+- **Everything that is already built stays built.** This step is the current
+  `CommissionTypesTab` content minus the type selector bar and the "add type" affordances
+  — no new tier editor, no new artwork uploader.
+- **Slot style** is set at creation and read-only afterwards, for the reason the current
+  editor already documents: switching a live type's mode would silently change what its
+  rounds sell.
+
+Primary action: **Save & continue**. It writes the settings document, then advances.
+A failed save keeps the artist on the step with the existing `describeSaveFailure` copy
+— never a silent advance.
+
+### Step 2 — Workflow
+
+> **How do you make it?**
+
+Two cards, one preselect:
+
+```
+┌─────────────────────────────┐  ┌─────────────────────────────┐
+│ ● Use the studio workflow   │  │ ○ Customize for this type   │
+│   Sketch 25% · Line 25%     │  │   Steps and weights written │
+│   Color 25% · Render 25%    │  │   for this offering only    │
+│   Edits here apply to every │  │   The studio default stays  │
+│   offering that inherits.   │  │   untouched.                │
+└─────────────────────────────┘  └─────────────────────────────┘
+```
+
+- Choosing **custom** opens the existing `ChecklistTab` editor inline (weights, add,
+  remove, distribute evenly). Nothing new is designed here — only where it lives.
+- The studio workflow card shows the actual steps and a link to **Studio defaults** for
+  editing them. That link is what replaces the third tab.
+- Continue is always enabled: the default is a valid answer, so the step is a choice,
+  not a gate. It still saves, because the choice is a stored field.
+
+### Step 3 — Round
+
+> **When should people be able to book it?**
+
+```
+Round name       [ Autumn batch                    ]
+Opens            [ 12 Dec 2026 ]   Closes [ 10 Jan 2027 ]      ← optional
+Slots            [ 5 ]             Per customer [ 1 ]
+Selling          Illustration                                   ← pre-bound, shown not asked
+Review existing rounds for this offering
+  ● Autumn batch · live · 3/5 slots                             Manage →
+```
+
+- **The type binding is shown, not asked.** The wizard arrived from a type, so the round
+  is created with `commissionTypeKeys: [type.key]`. The rounds panel remains the place
+  to bind more types to one campaign.
+- **Two ways to finish**, because both are real intents:
+  - **Open it now** (primary) — creates the round active and accepting.
+  - **Plan it** (secondary) — creates it as upcoming; the artist opens it later from the
+    rounds panel or the "Open commission" dashboard action.
+- **Not yet** skips. The offering is saved; the card shows `Next: plan a round →`.
+- If the type already has a live round, step 3 opens with that round's status and
+  **Manage →** instead of a create form. The wizard does not invite a duplicate campaign.
+
+**Completion panel** after the round is written:
+
+```
+Illustration is live.
+[ Share the application form ]  [ View the prices page ]  [ Done ]
+```
+
+`Share` reuses the rounds panel's existing share logic (`liveUrl` → `/apply?round=…`),
+including its refusal when the studio address has not resolved.
+
+---
+
+## 5. Save model — one primitive, stated honestly
+
+| Action | Writes | On failure |
+| --- | --- | --- |
+| Sticky header **Save** | settings document | stays, toast, no advance |
+| Step 1 / 2 **Save & continue** | settings document, then advance | stays on the step, message near the button |
+| Step 3 **Open / Plan** | a new `sprint` (round actions, immediate) | stays on the step, toast |
+| Step 3 **Not yet** | nothing more | returns to the list |
+
+Two rules make this predictable:
+
+1. **The header Save never advances.** It is the same save the doc has today.
+2. **A round cannot be created against unsaved type edits.** Step 3 is only reachable
+   after step 1 has been saved, because the round binds a type key that must exist in
+   the stored document. That is enforced by the stepper, not by a warning.
+
+The mobile dock (`AdminMobileSaveDock`) is hidden inside the wizard, where each step has
+its own primary button — the same treatment the rounds tab gets today. The leave guard
+(`AdminLeaveGuard`) keeps working off the existing dirty snapshot.
+
+---
+
+## 6. Routing
+
+One custom view, query-driven state — Payload custom views render at a fixed path, and
+query parameters are what the tour and dashboard already use.
+
+```
+/admin/commission-settings                        list
+/admin/commission-settings?view=rounds            all rounds
+/admin/commission-settings?view=defaults          studio defaults
+/admin/commission-settings?type=<key>             offering, step 1
+/admin/commission-settings?type=<key>&step=workflow
+/admin/commission-settings?type=<key>&step=round
+/admin/commission-settings?type=<key>&step=round&new=1   opens the create form
+```
+
+- **`type` is the stable key, never an array index** — a link survives reordering and
+  renaming a label.
+- **Legacy deep links keep working** through one resolver, because they exist in three
+  places today: `?tab=tiers` → list, `?tab=rounds` → `view=rounds`,
+  `?tab=checklist` → `view=defaults`. `useTabFromQuery` is retired; its subtle
+  "query drives the tab only when it changes" behaviour is no longer needed once the
+  URL *is* the state.
+- Back and forward work because every layer is in the URL. That is a real improvement
+  over the tabs, where a layer change was invisible to the browser.
+
+---
+
+## 7. Data model — the one schema change
+
+Step 2 only tells the truth if a workflow can belong to a type. Today
+`checklistTemplate` is one array on the settings document.
+
+```ts
+// commissionSettings.commissionTypes[]
+workflow: {
+  useStudioDefault: true | false      // default true
+  checklistTemplate: [{ task, weight }]  // written only when false
+}
+```
+
+**Resolution order** (one helper, used everywhere):
+
+1. the type's own template, when `useStudioDefault` is false;
+2. the studio's `checklistTemplate`;
+3. the built-in seven-step checklist (`Sketch … Render`) when the studio never set one.
+
+`seedQueueChecklistFromTemplate` resolves through the queue item's commission:
+`queue.commission → commissions.commissionType → settings.commissionTypes[key]`. The
+commission is a required relationship on the queue row, so the chain exists; the hook
+currently reads only the studio template, which is the one line that changes.
+
+**Migration:** schema only. Every existing type gets `useStudioDefault: true` by
+default, so no studio's behaviour changes and no backfill is needed. The studio default
+stays exactly where it is — a type that inherits must follow future edits to it.
+
+**Why a boolean and not "empty array means inherit":** an empty array is also what a
+half-built custom workflow looks like, and the two states must not be the same value.
+The explicit flag is what lets the UI say "inherit" and mean it.
+
+---
+
+## 8. What happens to the current surfaces
+
+| Today | After |
+| --- | --- |
+| `CommissionTypesTab` | step 1; the type selector bar and its add/delete/preset controls move to the list |
+| `CommissionRoundsPanel` | `view=rounds`, unchanged; step 3 embeds its create form pre-bound |
+| `ChecklistTab` | step 2 (custom branch) and the defaults panel |
+| `CommissionSettingsHeader` | unchanged, minus the step counter's job (the stepper owns it) |
+| `CommissionTypesGuideCard` | becomes the empty state's starter picker |
+| `useTabFromQuery` | retired, replaced by one URL resolver |
+| `DEFAULT_CATEGORY_STYLE`, appearance fields | already gone (2026-12-05) |
+
+**Tour and dashboard links** — three known call sites, all updated in the same change:
+
+- `curriculum.ts`: `pricing-tiers` → list (anchored on the New-type button),
+  `slots-and-currency` → `view=rounds`, `queue-workflow` → `view=defaults`
+  (anchored on the workflow row), `ai-guidelines` → step 1.
+- `DashboardQuickActions`: `?tab=rounds` → `?view=rounds`.
+- `data-guide-target` anchors keep their names (`pricing-tiers`, `workflow-checklist`,
+  `cs-rounds`, `cs-ai-guidelines`, `cs-seat-inventory`) so `tests/int/tour-anchors`
+  keeps passing; only their hosts move.
+
+---
+
+## 9. Design constraints this must respect
+
+- **Mobile-first**: 44 px targets, one step per screen, stepper collapses to dots +
+  `Step n of 3`, no horizontal overflow. The category summary row must be tappable as a
+  whole row, not a 16 px chevron.
+- **Density**: match `docs/admin-form-layout-and-density.md` — rows stack below 1024 px,
+  custom fields inside a row declare `fieldWidthStyle`.
+- **Tokens only**: `--theme-elevation-*`, `--ap-*`; no new colour vocabulary. The admin
+  theme contract ratchet watches the stylesheet.
+- **Motion**: 180 ms, one direction, `prefers-reduced-motion` respected — the existing
+  `cs-tab-panel` rules are the precedent.
+- **No new visual language.** Reuse `cs-card`, `cs-dashed-btn`, `cs-input-touch`,
+  `studio-artist-btn`, and the `CategoryWizard` question-heading pattern.
+
+---
+
+## 10. Phases
+
+**P1 — list + routes (no behaviour change).** Landing list of types with summaries;
+defaults and all-rounds rows; URL resolver with legacy redirects; the existing editors
+mounted unchanged behind step 1 / `view=rounds` / `view=defaults`. Ships safely on its
+own: the artist sees the new landing, and every old surface is still reachable.
+
+**P2 — wizard gating + save semantics.** Stepper, three steps, Save & continue,
+focus/motion rules, completion panel. List cards gain their `Next:` action. Tour and
+quick-action links move.
+
+**P3 — per-type workflow.** Schema field, resolution helper, seeder change, step 2's
+two-card choice, defaults panel ownership of the studio template, migration. This is the
+only phase that touches stored data.
+
+**P4 — polish.** Collapsible category summaries in step 1 (biggest visual win, highest
+regression risk because it wraps the tier editor), then drag-to-reorder offerings.
+
+P1+P2 are reversible by reverting a component; P3 is reversible by ignoring the new
+field (it defaults to inherit).
+
+---
+
+## 11. Tests
+
+- **Pure resolver** for a card's summary + `next` action: priced/unpriced, seat vs open,
+  inherited vs custom, no round / upcoming / live. This is where the list's correctness
+  lives, and it is cheap to pin.
+- **Pure resolver** for the workflow source (type → studio → built-in) and for the
+  legacy-URL mapping.
+- **Component**: stepper gating (future steps inert, completed steps jump back), Save &
+  continue advancing only after a successful save, focus landing on the question.
+- **DB**: queue item created for a custom-workflow commission is seeded from the type,
+  not the studio; inherited type still follows studio edits.
+- **Regression**: the 28 commission specs, `tour-anchors`, `commission-settings-tabs`
+  (rewritten for the resolver), `commission-settings-mobile` (stepper behaviour).
+
+---
+
+## 12. Risks
+
+- **Step 1 is still a big screen.** Collapsing categories helps, but it wraps the tier
+  editor and the drag sensors — do it last, behind its own spec.
+- **Two save paths look alike.** Mitigated by "header Save never advances" and by
+  hiding the mobile dock in the wizard; the rule must be copy, not just behaviour.
+- **A round created against a half-understood type.** Step 3 shows the binding and the
+  existing rounds first, so a duplicate campaign is a choice, never an accident.
+- **Per-type workflow silently changes seeding.** The migration default (`inherit`) keeps
+  today's behaviour byte-for-byte; the DB test is the guard.
+- **Tour breakage.** Anchors are asserted by `tour-anchors.int.spec.ts`; keep the names,
+  move the hosts, update the three routes in one change.
+
+---
+
+## 13. Acceptance
+
+- The commission settings landing is a list of offerings; no tab bar anywhere.
+- Creating an offering is: type → workflow choice → round, and finishes with either a
+  live round or a one-click "Next: plan a round".
+- An artist can reach every layer of an existing offering in two clicks from the list.
+- Studio-wide settings (slot defaults, default workflow, AI rules) have a named home.
+- Old `?tab=` links resolve; the tour still points at live anchors.
+- The queue seeds its checklist from the offering that was sold.
+
+---
+
+## 14. Open decisions
+
+1. **Open it now** as step 3's primary, with **Plan** secondary — or the reverse?
+   Recommendation: open. The artist just finished setup; a planned round they must
+   remember to open is the more common dead end.
+2. **Completion panel**: keep it (share the form right away), or return straight to the
+   list with a toast?
+3. **Offering list order**: stored array order (recommended, P1) or drag-to-reorder
+   from the start?
+4. **Defaults row**: one panel for slots + workflow + AI rules, or split them between the
+   defaults panel and the round step? Recommendation: one panel — it is the only place
+   these studio-wide values exist.
+5. Should a **seat-map (YCH) type** skip step 1's price section entirely (its inventory
+   is on the round), rather than showing an empty tier list? Recommendation: yes, with a
+   line pointing at step 3.
