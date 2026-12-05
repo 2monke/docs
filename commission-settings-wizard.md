@@ -450,10 +450,14 @@ primitives are good; the composition is the problem.
 
 ## 10. Phases
 
-**P0 — audit fixes (small, independent, ship first).** Replace the four hardcoded hue
-literals with `--ap-accent-*`; pin it with a spec that fails on any `hsl(241`,
-`#6366f1`, `#8b5cf6` in the commission-settings tree. This is a real bug (studios with a
-non-indigo brand get an off-brand screen) and it costs one commit.
+**P0 — audit fixes (small, independent, ship first).** Replace the hardcoded hue literals
+with `--ap-accent-*`; pin it with a spec that fails on any `hsl(241`, `#6366f1`,
+`#8b5cf6` in the commission-settings tree. **Correction to the original claim:** the admin
+accent is platform-brand, not per-studio — `_theme-tokens.scss` says one accent and no
+colour outside that file. The defect was therefore a contract violation and a visible
+mismatch (a periwinkle `#7472e3` against the plum `#b69acf`), not a theming feature gap.
+The fix and the ratchet are the same either way. Six sites were affected, not four: the
+ratchet found two more in `styles.ts` on its first run.
 
 **P1 — list + routes (no behaviour change).** Landing list of types with summaries;
 defaults and all-rounds rows; URL resolver with legacy redirects; the existing editors
@@ -469,11 +473,41 @@ quick-action links move.
 two-card choice, defaults panel ownership of the studio template, migration. This is the
 only phase that touches stored data.
 
-**P4 — polish.** Collapsible category summaries in step 1 (biggest visual win, highest
-regression risk because it wraps the tier editor), then drag-to-reorder offerings.
+**P4 — polish.** Drag-to-reorder offerings (the array order is the order the request
+form offers types in, so dragging is a real edit). The planned collapsible category
+summaries were **dropped as unnecessary**: step 1 already shows one category at a time
+through the existing pill rail, so there is no wall of tier tables left to collapse.
+Wrapping the tier editor in another disclosure would have added a click without removing
+scroll.
 
 P0 is a bug fix. P1+P2 are reversible by reverting a component; P3 is reversible by
 ignoring the new field (it defaults to inherit).
+
+### 10.A Implementation status (2026-12-05)
+
+Shipped: `8c2aa282`-era P0 plus the redesign and the workflow layer. Specifically:
+
+- Landing list with a resolved summary per card (`offering-summary.ts`), a skeleton, and
+  a drag handle outside the card button.
+- URL state (`settings-route.ts`) with every legacy `?tab=` mapping, round-tripped by a
+  spec; `useTabFromQuery` and the tab CSS deleted.
+- Three steps with a stepper that refuses to skip an incomplete layer; the offer step is
+  the old editor minus its switcher bar, so tiers, artwork and drag order are unchanged.
+- Workflow layer: `workflow.useStudioDefault` on each type, schema + migration
+  `20261205_150000`, defaults true so no existing studio changes behaviour, and the queue
+  seeder resolving type → studio → built-in.
+- Studio defaults panel owning capacity and the studio workflow; All rounds a destination.
+- The empty state reuses `CommissionTypesGuideCard` as the explanation, with its action
+  row removed because it duplicated the starter cards directly below it.
+
+Deliberately not built: a completion panel. Step 3's success returns to the list, where
+the card now says `· live` and the round is one click away; a second screen saying the
+same thing was ceremony.
+
+Open items for a later pass: the wizard's round step writes a round but does not offer
+seat-map setup inline (the rounds panel still owns it), and offerings created from the
+empty state are unsaved until Save, so a reload before saving loses them (unchanged from
+before, but now visible in the URL).
 
 ---
 
@@ -531,12 +565,10 @@ ignoring the new field (it defaults to inherit).
    list with a toast?
 3. **Offering list order**: stored array order (recommended, P1) or drag-to-reorder
    from the start?
-4. **Defaults row**: one panel for slots + workflow + AI rules, or split them between the
-   defaults panel and the round step? Recommendation: one panel — it is the only place
-   these studio-wide values exist.
-5. Should a **seat-map (YCH) type** skip step 1's price section entirely (its inventory
-   is on the round), rather than showing an empty tier list? Recommendation: yes, with a
-   line pointing at step 3.
+4. ~~**Defaults row**~~ — one panel for capacity and the studio workflow. AI rules stayed
+   with the offering they describe, which is where the estimator reads them.
+5. ~~**Seat-map (YCH) type skips step 1's price section**~~ — shipped: the step says the
+   slots live on the round and the card's next action goes straight to the round.
 
 ---
 
