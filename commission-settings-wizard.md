@@ -339,7 +339,100 @@ The explicit flag is what lets the UI say "inherit" and mean it.
 
 ---
 
-## 9. Design constraints this must respect
+## 9. Design — audit first, then composition
+
+**Design read:** a *redesign-preserve* of a multi-step work console for artists, in
+Payload's existing admin language, leaning on this repo's `cs-*` primitives and `--ap-*`
+tokens. Not a new visual system, and not a marketing surface.
+
+**Dials (calibrated for a work console, not a landing page):**
+`DESIGN_VARIANCE 4` (offset, never symmetric; an admin console must stay predictable),
+`MOTION_INTENSITY 3` (state transitions only — no scroll choreography in a form),
+`VISUAL_DENSITY 7` (artists scan prices; this is closer to a cockpit than a gallery).
+
+The generic baseline of `8 / 6 / 4` is wrong here and is deliberately not used. Two of
+the design skills I consulted rule themselves out: the anti-slop skill lists multi-step
+wizards and admin panels as out of scope, and the agency-tier skill's section rhythm
+(`py-24`+, hero rules, display-font swap) would fight a Payload admin whose chrome is
+not ours to restyle. I took their craft rules and their audit discipline, not their
+marketing mandates.
+
+### 9.A The audit — what is actually wrong today
+
+These are findings from reading the stylesheet and the components, not impressions.
+
+**A1 · Hardcoded indigo bypasses the studio's accent.** Four places paint
+`hsl(241, 67%, 67%)`, `#8b5cf6` and `#6366f1` literally:
+`CommissionTypeSelectorBar.tsx:242`, `CommissionTypesTab.tsx:419`,
+`ChecklistTab.tsx:136`, and the slider palette in `ChecklistWeightSlider.tsx`. The admin
+is themeable per studio and the token contract ratchet watches the stylesheet, yet these
+four ignore it — a studio with a green brand gets an indigo commission screen.
+
+**A2 · Card inside a card at the same radius.** `.cs-card`, `.cs-single-card` and
+`.cs-category-card` all use `--ap-radius-xl`, and the category cards render *inside* the
+type card. Nested containers with identical radius and identical borders read as one
+flat surface with extra lines. Only the ≤768px flattening hides it, so desktop is the
+worse case.
+
+**A3 · One wall, no hierarchy.** A type with four categories renders four full tier
+tables, each with its own drag handle, artwork strip and add button. The screen has no
+summary level, so "what do I charge for Backgrounds" costs a full-page scan.
+
+**A4 · Loading is a spinner.** `CommissionSettingsAdminView` renders a `RefreshCw` spin
+plus "Loading Commission Settings…". A skeleton shaped like the offering list says what
+is coming and avoids the layout jump when it arrives.
+
+**A5 · 658-line component, 24 inline style objects.** `CommissionTypesTab.tsx`. Not a
+visual defect by itself, but it is why A2 and A3 are hard to fix in place.
+
+**What is already right and must not regress:** prices are `font-variant-numeric:
+
+tabular-nums` in five places, focus rings come from `--ap-focus-ring`, the radius ladder
+(`ap-radius-xs … 5xl`) exists, and `ap-card` / `ap-control` are real primitives. The
+primitives are good; the composition is the problem.
+
+### 9.B The fixes these findings imply
+
+- **A1 → `var(--ap-accent-*)` everywhere.** One accent, from the studio's token. Semantic
+  states keep their own colours (success / warning / danger); nothing else introduces a
+  hue. The four literal values are deleted in the same change that builds the list, so
+  the new screen never ships the old leak.
+- **A2 → a documented radius ladder, applied by role, not by eye:**
+  outer container `--ap-radius-xl`, inner rows and inputs `--ap-radius-md`, chips and
+  badges `--ap-radius-xs`. Category rows lose their card: inside an offering they become
+  hairline-separated rows, which is what removes the card-in-card.
+- **A3 → the summary row.** One line per category (`name · count · range`) with the tier
+  table behind a disclosure. This is the single biggest legibility win on the screen, and
+  it is why A3 is worth doing before the wizard chrome.
+- **A4 → three skeleton offering cards** matching the final card's height, so the list
+  does not jump when data lands.
+- **A5 → the step components are new files.** `CommissionTypesTab` is not edited into a
+  wizard; the step 1 view is composed from the same handlers with its own file. The old
+  component is deleted when its last host goes.
+
+### 9.C Composition rules for the new screens
+
+- **Cards earn their place.** The offering card is the only elevated container on the
+  landing; its categories are rows. Grouping inside a screen uses hairlines and spacing
+  before borders.
+- **Hierarchy by weight and size, not by boxes.** The offering name is the loudest thing
+  in its card; the summary line is quieter; the action is the only coloured element.
+- **Numbers align.** Every price range and slot count uses `tabular-nums`, so a column of
+  offerings can be scanned down.
+- **One accent.** The studio's accent marks exactly one thing per surface: the step's
+  primary action. Completed steps get a check in the same accent, not a second colour.
+- **States are designed, not defaulted.** Each list card has three states (complete,
+  needs-a-layer, just-created); each step has loading, empty and save-failure copy; the
+  round step has "no rounds yet" and "already live".
+- **Motion is state change only.** 180 ms slide between steps, 120 ms row disclosure, both
+  disabled under `prefers-reduced-motion`. No scroll reveals, no entrance choreography in
+  a screen an artist uses weekly.
+- **Copy is plain and specific.** No "Elevate", "Seamless", "Unleash"; no exclamation
+  marks; no "Oops". Errors say what happened and what to do: "Could not save the
+  offering. Your edits are still here." The copy audit runs over every visible string
+  before the phase is called done.
+
+### 9.D Hard constraints inherited from the codebase
 
 - **Mobile-first**: 44 px targets, one step per screen, stepper collapses to dots +
   `Step n of 3`, no horizontal overflow. The category summary row must be tappable as a
@@ -357,10 +450,16 @@ The explicit flag is what lets the UI say "inherit" and mean it.
 
 ## 10. Phases
 
+**P0 — audit fixes (small, independent, ship first).** Replace the four hardcoded hue
+literals with `--ap-accent-*`; pin it with a spec that fails on any `hsl(241`,
+`#6366f1`, `#8b5cf6` in the commission-settings tree. This is a real bug (studios with a
+non-indigo brand get an off-brand screen) and it costs one commit.
+
 **P1 — list + routes (no behaviour change).** Landing list of types with summaries;
 defaults and all-rounds rows; URL resolver with legacy redirects; the existing editors
 mounted unchanged behind step 1 / `view=rounds` / `view=defaults`. Ships safely on its
-own: the artist sees the new landing, and every old surface is still reachable.
+own: the artist sees the new landing, and every old surface is still reachable. Includes
+the radius ladder and the skeleton, because both are properties of the new container.
 
 **P2 — wizard gating + save semantics.** Stepper, three steps, Save & continue,
 focus/motion rules, completion panel. List cards gain their `Next:` action. Tour and
@@ -373,8 +472,8 @@ only phase that touches stored data.
 **P4 — polish.** Collapsible category summaries in step 1 (biggest visual win, highest
 regression risk because it wraps the tier editor), then drag-to-reorder offerings.
 
-P1+P2 are reversible by reverting a component; P3 is reversible by ignoring the new
-field (it defaults to inherit).
+P0 is a bug fix. P1+P2 are reversible by reverting a component; P3 is reversible by
+ignoring the new field (it defaults to inherit).
 
 ---
 
@@ -391,6 +490,8 @@ field (it defaults to inherit).
   not the studio; inherited type still follows studio edits.
 - **Regression**: the 28 commission specs, `tour-anchors`, `commission-settings-tabs`
   (rewritten for the resolver), `commission-settings-mobile` (stepper behaviour).
+- **Audit pins**: no hue literals in the commission-settings tree (P0); the radius ladder
+  is applied by role (P1); the loading state renders a skeleton, not a spinner (P1).
 
 ---
 
@@ -436,3 +537,35 @@ field (it defaults to inherit).
 5. Should a **seat-map (YCH) type** skip step 1's price section entirely (its inventory
    is on the round), rather than showing an empty tier list? Recommendation: yes, with a
    line pointing at step 3.
+
+---
+
+## Appendix A — Design inputs and what was rejected
+
+Three design skills were consulted. What each contributed, and what it did not:
+
+**`redesign-existing-projects` (primary).** Its audit-first protocol produced §9.A: the
+hue literals, the identical-radius nesting, the wall of tier tables, the spinner. Its
+fix-priority order (tokens and colour first, then spacing and layout, then states, then
+polish) is the ordering of §10. Its “work with the existing stack, do not migrate” rule
+is why the plan reuses `cs-*` primitives rather than introducing a component library.
+
+**`design-taste-frontend` (partial).** It declares multi-step wizards and admin panels
+out of scope in its §13, and this is both. Taken from it anyway: the anti-tell list (no
+AI-purple, no three-equal-card rows, no generic card look, no exclamation marks, no
+“Oops”), the copy self-audit, and the requirement to declare a design read and dial
+values before designing. Rejected: its landing-page mandates (hero viewport rules,
+eyebrow caps, section families, image strategy) do not apply to a settings console.
+
+**`high-end-visual-design` (selective).** Its craft rules informed the radius ladder,
+the “cards earn their place” rule and the “motion must be motivated” discipline.
+Rejected deliberately: `py-24`-scale section padding, display-font swaps, entrance
+choreography and scroll reveals. Those are correct for an agency landing page and wrong
+for a Payload admin an artist opens weekly. Adopting them would fight the admin chrome
+and the theme contract ratchet, which is exactly the kind of unrequested restyling the
+redesign skill warns against.
+
+**One conflict resolved by judgement.** The anti-slop skill bans eyebrow labels and the
+agency skill mandates them. Neither applies cleanly: the admin already has a label
+convention (`cs-subtitle`, field labels, `ap-font-label`), and the plan uses that rather
+than inventing a third voice.
