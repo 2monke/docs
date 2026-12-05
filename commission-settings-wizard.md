@@ -529,6 +529,47 @@ scroll.
 P0 is a bug fix. P1+P2 are reversible by reverting a component; P3 is reversible by
 ignoring the new field (it defaults to inherit).
 
+### 10.D One page gutter for the header and the content (2026-12-05)
+
+Reported from a screenshot of the dashboard: the header's buttons did not line up with
+the cards below, left or right.
+
+Measured in the browser at 1728px, there were **three** numbers in play, not two:
+
+- `.template-default__wrap` padded **2.45rem** on ordinary pages and **1.55rem** on
+  canvas views (theme editor, page editor, commission settings);
+- six custom containers — `.cs-container`, `.studio-artist-container`,
+  `.payouts-container`, `.shop-settings-container`, `.integrations-container`,
+  `.ap-list-view` — then applied `ap-page-gutter` **on top of** that frame, another
+  1.85rem, which put commission-settings cards at 44.2px;
+- the header's edge groups were inline-positioned at a hardcoded **20px**.
+
+So on one viewport the header sat at 20, the dashboard's cards at 31.8 and commission
+settings' at 44.2. The board draws them on one line (measured on
+`photo_2026-12-05_14-26-02.jpg`: header ink at 49px, first card at 50px on a 1280
+artboard).
+
+The fix is one value, used everywhere: `--ap-gutter-desktop` / `--ap-gutter-mobile`
+now feed the wrapper **and** the header's absolute offsets, `ap-page-gutter` no longer
+adds horizontal padding (the frame already did), and the header's positioning moved
+out of inline styles into `.custom-admin-header-left/right` — inline `left: '20px'` was
+the reason the number was untraceable.
+
+After: header, frame and card all resolve to **31.8px** at 1728 and **10.8px** at 390 on
+the dashboard, area pages, commission settings (list, defaults, wizard), payouts,
+collection lists and the theme editor's split view; no horizontal overflow at 1728,
+1024, 768 or 390. The canvas views lose a little width (they had been double-padded
+tighter, not wider) — the theme editor's preview pane still renders with its right edge
+on the gutter.
+
+Pinned by `tests/int/admin-theme-contract.int.spec.ts` (`puts the header and the content
+frame on one gutter`, mutation-checked: restoring the 2.45rem literal fails it). jsdom
+cannot measure alignment, so the browser pass is the real check.
+
+**Not verified:** the header is only mounted on the platform host, so tenant-subdomain
+admin screens were checked for content (they align) but not for a header — there is
+none to align there.
+
 ### 10.C The phone pass, and what it found (2026-12-05)
 
 The wizard had been measured but never touched. Clicking through it at 390px and 768px
