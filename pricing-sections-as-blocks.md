@@ -199,16 +199,28 @@ Delete (same release as the flip):
 - Tour copy: `curriculum.ts` — "Your tiers become the price sheet on /prices
   automatically" and "Your /prices page stays empty until the first tier exists".
 
-**Keep the columns for one release.** The settings fields stop being written and
-rendered, but `layout`/`heading`/`subtitle`/`pricesOrder` remain in the database so a
-code revert is a rollback, not a data restore. A follow-up migration drops them.
+**Columns dropped in the same change.** The earlier plan kept
+`layout`/`heading`/`subtitle`/`pricesOrder` for one release as a rollback cushion.
+They were dropped instead (`20261205_140000_drop_category_appearance_fields`): by the
+time the Appearance panel was removed nothing read them, `heading`/`subtitle` had
+already been copied onto the blocks by the data migration, and a column nothing writes
+is a rollback that restores no data — only the illusion of one.
 
 **Replacement affordance — the page-status line.** The Appearance disclosure's slot on
-the category card becomes a read-only status: *"On Prices: Big cards"* or *"Not on the
-Prices page — add a block"*, linking to the Prices page editor. This answers the
-original confusion directly: the settings screen states which page a category is on
-instead of implying every category is on it. It stays out of the header — an earlier
-"View Prices" button was deliberately removed from the sticky bar.
+the category card is a read-only status: *"On Prices · this category, shown as Big
+cards"* or *"Not on a page yet — add a Commission Pricing block in Pages to show it."*
+It is read from the pages' blocks by `getCommissionPricingPlacement`, not inferred from
+anything stored on the category, and it renders nothing until that read answers — an
+unknown placement is not a missing one. This answers the original confusion directly:
+the settings screen states which page a category is on instead of implying every
+category is on it. It stays out of the header — an earlier "View Prices" button was
+deliberately removed from the sticky bar.
+
+**Artwork became unconditional.** With no layout on the category, the gates that hid
+the image pickers went too: `layoutShowsCategoryImages` limited the gallery to one
+layout and `layoutShowsItemImages` limited per-tier artwork to another, while the
+request form reads both for every category. Both pickers now always render, and the
+block decides what a page presents.
 
 ---
 
@@ -292,8 +304,11 @@ data migrations, seed fragments, and the start-of-life block in `createDefaultPa
 `yarn migrate` on the test DB applied both migrations; the only error it logged was the
 system-context access failure described in §7, fixed in the same pass with a spec.
 
-Not yet shipped: §6 (Appearance removal) and the follow-up column drop. Until §6
-lands, Commission Settings still shows controls that no longer affect the page.
+Shipped with it: §6 (Appearance removal) and the column drop. Commission Settings no
+longer offers a style, heading, note or position for a category; the wizard is
+`name → form` with the artwork picker on the last step; the templates and preset types
+carry no presentation; and the tour copy names the block instead of claiming the page
+composes itself.
 
 Renamed after the first migration run: `priceList` → `commissionPricing`, table
 `pages_blocks_price_list` → `pages_blocks_commission_pricing`. `20261204_190000` now
