@@ -206,15 +206,13 @@ time the Appearance panel was removed nothing read them, `heading`/`subtitle` ha
 already been copied onto the blocks by the data migration, and a column nothing writes
 is a rollback that restores no data — only the illusion of one.
 
-**Replacement affordance — the page-status line.** The Appearance disclosure's slot on
-the category card is a read-only status: *"On Prices · this category, shown as Big
-cards"* or *"Not on a page yet — add a Commission Pricing block in Pages to show it."*
-It is read from the pages' blocks by `getCommissionPricingPlacement`, not inferred from
-anything stored on the category, and it renders nothing until that read answers — an
-unknown placement is not a missing one. This answers the original confusion directly:
-the settings screen states which page a category is on instead of implying every
-category is on it. It stays out of the header — an earlier "View Prices" button was
-deliberately removed from the sticky bar.
+**No replacement affordance.** An interim read-only placement line ("On Prices · shown
+as Big cards") was built and then removed: the artist reads where a category appears
+where they edit the page, and a status the settings screen cannot keep current — it
+was a snapshot from load — was noise on a card that already carries the category's
+name, its artwork and its tiers. The card is unchanged except that the Appearance
+disclosure is gone. The claim that used to sit in the sticky header ("View Prices")
+stays removed for the same reason.
 
 **Artwork became unconditional.** With no layout on the category, the gates that hid
 the image pickers went too: `layoutShowsCategoryImages` limited the gallery to one
@@ -339,9 +337,8 @@ order and page assignments across.
 - It does not make the workflow checklist per commission type; it stays one studio
   template, and that remains a separate schema decision.
 - It does not touch the type/rounds/checklist information architecture. If settings
-  later become one workspace per commission type, the page-status line from §6 lives
-  on the type page, and the blocks stay the single place that decides what the page
-  shows.
+  later become one workspace per commission type, the blocks stay the single place
+  that decides what the page shows.
 
 ---
 
