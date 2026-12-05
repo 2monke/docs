@@ -432,6 +432,33 @@ primitives are good; the composition is the problem.
   offering. Your edits are still here." The copy audit runs over every visible string
   before the phase is called done.
 
+### 9.C.i Accent and action shapes, after the design boards (2026-12-05)
+
+Two corrections came from looking at the boards rather than the code.
+
+**The accent was the storefront's, not the admin's.** The boards' buttons sample
+`#8c48b0` / `#9444c4` / `#8040a0`; the admin was pinned to the platform plum
+`#50324C`, half the chroma at the same lightness. Beside the boards every button read
+as disabled. The ramp in `_theme-tokens.scss` is now an orchid scale with
+`--ap-accent-500: #8B42B8` — the boards' own fill, 5.88:1 with white, above AA — and
+explicit roles: 300 tint only, 400 accent text (9.14:1, safe in either direction),
+500 fill, 600 hover, 700 ink. Every alpha tint and glow was rebuilt from the same
+base; a tint left on the old RGB shows the retired hue next to a new button. The
+storefront and marketing palette are unchanged: this is the admin's accent.
+
+**Navigation was drawn as a form button.** "Pricing & Rounds" and "Live Queue" in the
+commissions toolbar used Payload's `buttonStyle="secondary"`, which is sized and
+weighted for committing an edit, so two "go elsewhere" links competed with the page's
+real actions. The boards draw them as small cards: white surface, hairline border,
+large radius, bold ink label, accent glyph. That is now `AdminCardButton` +
+`.ap-card-btn`, and it is the named primitive for toolbar navigation anywhere in the
+admin. It renders a `Link`, not a `Button`, because not inheriting the button chrome
+is the entire point.
+
+The token contract test changed shape with this: it used to pin the hex, which would
+have blocked any future palette work while proving nothing about legibility. It now
+parses `--ap-accent-500`, computes WCAG contrast against white, and fails below 4.5:1.
+
 ### 9.D Hard constraints inherited from the codebase
 
 - **Mobile-first**: 44 px targets, one step per screen, stepper collapses to dots +
