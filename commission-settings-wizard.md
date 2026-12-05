@@ -529,6 +529,55 @@ scroll.
 P0 is a bug fix. P1+P2 are reversible by reverting a component; P3 is reversible by
 ignoring the new field (it defaults to inherit).
 
+### 10.C The phone pass, and what it found (2026-12-05)
+
+The wizard had been measured but never touched. Clicking through it at 390px and 768px
+on real studio data (`std_vronyakat`) turned up three things the desktop pass could not.
+
+**Clicking an offering card goes to the round step, not the offer step.** That looked
+like a bug until the card was read: it says "Next: plan a round", and the wizard resumes
+at the first unfinished layer. The card's promise and the behaviour agree, so this is
+left as designed.
+
+**No horizontal overflow on any screen** — the one class of bug a narrow viewport is
+most likely to expose, and the one worth checking first.
+
+**Tap targets were not universal.** The earlier fix enumerated four screen classes
+(`.cs-wizard, .cs-new-type, .cs-defaults, .cs-round-step`) and only floored
+`.studio-artist-btn`. Measured, that left:
+
+- the offerings list's own "New commission type" at 40.8px,
+- "Add Task Step" at 40.8px (it is a `.cs-dashed-btn`, not a `.studio-artist-btn`),
+- the mobile save button at 40.8px (`--ap-control-height` × this admin's 12px root),
+- the rounds empty state's only call to action at **28.2px with 10.8px type** — it was
+  Payload's `Button size="small"`, which `_admin-fields.scss` pins to 2.35rem with
+  `!important`.
+
+The enumerated form is the actual defect: a guarantee that has to be re-remembered at
+every new screen is not a guarantee. It is now scoped to `.cs-container`, so any button
+added later inherits it, and Payload's small size is floored where it is defined —
+`_admin-fields.scss`, not the consumer — because `PlanRoundDrawer` portals into
+`document.body` where a container-scoped rule cannot reach. The rounds banner's two
+buttons moved off `Button size="small"` onto `studio-artist-btn`, so the rounds screen
+and the wizard no longer run two button languages side by side.
+
+Re-measured with the same script: every button on every commission-settings screen,
+including the plan-round drawer, now computes at 44px or more at 390px. Pinned by
+`tests/int/admin-theme-contract.int.spec.ts` (three source assertions; jsdom cannot
+measure layout, so the browser pass above is the real check).
+
+**One thing not fixed, because it is not this surface's:** on `?view=rounds` a platform
+admin who is not a member of the studio being viewed gets seven transient
+"Unauthorized: Authentication required" toasts, and every commission-settings view logs
+a 403 on `GET /api/studios/:id`. `studioOwnerOrAdmin` correctly denies the REST read for
+that account — the page works because the Local API path is used for the settings
+themselves. Worth confirming against a real studio-owner login before changing any
+access rule.
+
+**Also seen and left alone:** the plan-round drawer's type chips render "YCH" and
+"slot map" in different weights with no separator ("YCH slot map"), where the offerings
+list shows a "SLOT MAP" pill. Cosmetic, and the chip row is a new component.
+
 ### 10.B Creating an offering asks how it is sold (2026-12-05)
 
 Reported after the wizard shipped: creating a new commission type gave no way to choose
