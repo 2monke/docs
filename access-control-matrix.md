@@ -235,6 +235,7 @@ Collection-level access says *which rows*; these say *which columns*.
 | `/api/revalidate-settings` | 401 | session required |
 | `/api/diag/pool` | 401 | admin |
 | `/api/stripe/connect/status` | 401 | session required |
+| `/admin/handbook` | 307 → `/admin/login` | custom admin view gated on `req.user` + `permissions.canAccessAdmin`; customers redirect to `/admin/unauthorized`, artists & admins allowed |
 
 ## Known observations
 
