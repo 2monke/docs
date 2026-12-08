@@ -319,6 +319,27 @@ before, 84 after).
   41/41 via `scripts/verify-admin-invariants.mjs`; the Playwright wrapper itself
   is unrun because its global setup reseeds the database.
 
+### Phone focus rings are inset (2026-12-08)
+
+The desktop fix above reserves 4px inside the clipping containers, which works
+because the document layout owns those boxes. A phone has no such box to trust:
+the field gutter (`.gutter--left/right`, 0.6rem), the page frame
+(`.template-default__wrap`, 0.9rem), `.template-default` and `html`/`body` all
+clip horizontally, and the last clipper is the screen edge. Focusing an input
+therefore cut the 3px outset glow's rounded corners off against whichever edge
+the control sat nearest — reported as "the shadows on the corners get cut by the
+edge of the screen".
+
+Fix: the phone media query in `_theme-tokens.scss` re-declares the two ring
+tokens as **inset** shadows (`inset 0 0 0 2px`, accent `a25` / `a40`). An inset
+ring lives inside the control's own border box, where no ancestor and no
+viewport edge can reach it — the same call the storefront's type cards make. The
+border already jumps to `accent-a50` on focus, so the ring is a second signal,
+not the only one. Desktop keeps the outset glow and its reserved room; the split
+is pinned by the token contract spec (it owns the exact four declarations) and,
+in a real browser, by `tests/e2e/admin-focus-ring-room.e2e.spec.ts`, which now
+asserts an outset ring at desktop width and an inset one at 390px.
+
 ## 5. Slimming strategy
 
 `_admin-theme.scss` is ~4.5k lines with 1,138 `!important`s. That is a

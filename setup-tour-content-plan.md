@@ -344,3 +344,35 @@ Fee disclosure in the Payouts copy is a business decision, not a copy decision �
 - `src/lib/tour-spotlight.ts` + `src/lib/tour-dom.ts` + `components/admin/tour/useTourSpotlight.ts` — **each step/sub-step scrolls its section into view** (2026-09-29): `isTargetReadableInBand` (a target that fits the band must fit entirely; one taller than the band must fill `SCROLL_MIN_VISIBLE_RATIO` = 60% of it) and `scrollTopForTarget` (align the target's top `SCROLL_TOP_MARGIN` below the pinned chrome; never centred — centring a taller-than-window section is a browser no-op) replace the old "rect is entirely off screen" test, which left the card talking about a section hidden under the fold while the artist had to scroll by hand. `resolveScrollBand` reserves the mobile drawer (`MOBILE_TOUR_DRAWER_RESERVE_PX` = 440). Still attempted once per (step, selector) via `hasScrolledStepRef`, so the artist's own scrolling is never fought.
 - `tests/int/tour-target-scroll.int.spec.ts` — **new**, jsdom wiring pin: a sub-step selector change (Colors → Typography) produces exactly one smooth scroll to the aligned target, a section already in view is left alone, and the same step never scrolls twice. Rects and `offsetParent` are stubbed (jsdom has no layout); the geometry lives in `tests/int/tour-spotlight.int.spec.ts` (13 new cases).
 - **Known stale e2e seed** (reasoned, not run — no login in this sandbox): `tests/e2e/setup-tour-spotlight.e2e.spec.ts` seeds `{ currentStepIndex: 0, isMinimized: false }` with no `hasAutoOpened` and no interaction. That is byte-for-byte the shape `patchForLoad` collapses on the first read of the reloaded document, and the seeded studio is `published` (`api/seed` → `createStudioWithTheme(..., publish = true)`), so `patchForAutoOpen` settles it minimized too — `.artpack-tour-scrim` cannot appear. The seed needs artist-driven state (e.g. `hasAutoOpened: false` plus a completed/skipped step, or the index-2 shape `tests/int/tour-state.int.spec.ts` uses), and the step's first sub-step makes the *active* target the live-preview toggle rather than `.guide-theme-colors`, which the spec's assertions also assume.
+
+## Mobile checklist: this screen, one row per article (2026-12-08)
+
+The phone sheet behind **Guides for this screen** flattened every step of every
+tour that touched the page. On Commission Settings that was twelve rows — the
+seven setup-path steps (theme, hero, branding, Stripe, publish), the two
+queue-rounds steps and the three AI-pricing steps — all checked because the
+studio was published, while six of the row book icons opened the same
+`commission-settings` article. The filter was `getToursForPath` (tours), then
+"every step in those tours" (its whole curriculum).
+
+- `getStepsForScreen(pathname, search)` (`src/lib/tour/state.ts`) replaces that
+  flattening. It keeps only steps whose **route path and view** match the page:
+  `/admin/commission-settings` (offerings list) is not `?view=rounds`,
+  `?view=defaults` or `?view=new`, even though they share a pathname. View
+  matching normalizes the way the page's own router does (`settings-route.ts`):
+  `?tab=checklist` → defaults, `?tab=rounds` → rounds, `?tab=tiers` and unknown
+  values → list, and an open `type` is the offer layer.
+- `getScreenGuideArticles` collapses those steps by Handbook article, so a
+  screen whose steps all document the same article shows one row. The row takes
+  its title/subtitle from the group's *topic* tour ("Commission types &
+  pricing", "Queue & rounds") rather than the setup path that merely references
+  the page.
+- `MobileSetupChecklist` renders those article rows in screen mode (BookOpen
+  icon, article link) and keeps the setup checklist — checks, numbering,
+  per-step book buttons — exactly as it was while setup is unfinished.
+  `isPublished` no longer marks screen rows done; it is a setup-path concept.
+- Pins: `tests/int/tour-state.int.spec.ts` ("steps on the current screen": the
+  four views, doc routes beneath a list, no other-screen leakage, article
+  collapse) and the two screen-mode cases in
+  `tests/int/admin-mobile-shell.int.spec.ts`.
+

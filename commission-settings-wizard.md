@@ -665,6 +665,31 @@ seat-map setup inline (the rounds panel still owns it), and offerings created fr
 empty state are unsaved until Save, so a reload before saving loses them (unchanged from
 before, but now visible in the URL).
 
+### 10.E Opened-type chrome on a phone (2026-12-08)
+
+Three fixes from using the wizard on a phone, all in the same surface:
+
+- **The wizard head no longer offers Remove.** Removing a type is refused whenever an
+  active or planned round references it (`evaluateCommissionTypeRemoval`), which is the
+  normal state of a type an artist is working on — so a button in the opened type could
+  only ever raise a toast. Removal stays on the offerings list, where the row states the
+  blocking round before the artist commits to it. `WizardRemoveTypeButton`,
+  `WizardRemoveTypeConfirm` and their confirm state are gone; `useRemoveCommissionType`
+  is list-only and no longer takes confirm state.
+- **The type name no longer collides with the categories count.** `.cs-type-header`
+  shares one row between the label+input field and the `N categories` meta. Payload's
+  base sheet gives inputs `width: 100%`; as a flex child that was a *base* width, and
+  without `min-width: 0` the input refused to shrink below the browser's intrinsic input
+  width and painted under the meta. The field's input is now shrinkable, and below 769px
+  the meta drops to its own line (`flex-direction: column`) so the two can never share a
+  line at any width.
+- **The branded header scrolls away on phones.** It is the only top chrome on mobile and
+  costs ~65px; a scroll listener in `CustomAdminHeader` adds `.is-scroll-hidden` below
+  769px after a downward scroll and clears it at the top or on an upward scroll. The
+  hide is a `translateY(-100%)` transition (compositor-only, no reflow; the sticky bar is
+  out of flow while stuck, so no gap is left behind) and is disabled under
+  `prefers-reduced-motion`. Desktop is unchanged. See the IA doc's header note.
+
 ---
 
 ## 11. Tests

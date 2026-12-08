@@ -561,6 +561,32 @@ were deleted rather than left as dead files — `CollectionGrid`, `QuickActionIc
 spec that only covered the last two. Payload's `Nav` is a null component now, so
 nothing renders `.nav` and no nav-related component has a caller.
 
+## Mobile header hides on scroll-down (2026-12-08)
+
+The branded header (`CustomAdminHeader`) is the only top chrome on a phone —
+Payload's app header is hidden — and it costs ~65px of a 390px-wide screen. It
+is sticky by design, so it used to cover that band for the whole scroll.
+
+Now, below 769px, a passive `scroll` listener (rAF-throttled) adds
+`.is-scroll-hidden` after a downward scroll of more than ~6px and clears it at
+the top of the page or on an upward scroll. The CSS hides it with
+`transform: translateY(-100%)`:
+
+- `transform`, not `display`/`height`, so the hide is compositor-only and never
+  reflows the document. The bar is `position: sticky`, so while stuck it is out
+  of flow — sliding it up reveals content rather than leaving a gap.
+- Reveal-on-scroll-up is deliberate: a bar that only returned at the very top
+  would make the menu, search and Back unreachable for the length of a long
+  form without a full scroll to the top.
+- `prefers-reduced-motion: reduce` disables the transition (the hide still
+  happens; only the animation is removed).
+- Desktop never receives the class — the listener checks a `matchMedia` and
+  clears the state when the viewport grows.
+
+Pins: the CSS contract in `tests/int/admin-mobile-shell.int.spec.ts`
+(`.custom-admin-header.is-scroll-hidden`, the transform, the transition) and the
+component source check for the phone-only `matchMedia` + `scroll` listener.
+
 ## Next Steps
 
 Phase 5 completed the planned roadmap. Follow-ups worth considering:
