@@ -2,7 +2,7 @@
 
 Derived from the collection and access-control source on
 `fix/multi-tenant-isolation-hardening` at `87e948bf`.
-Last re-derived: 2026-12-03. This is the reference for
+Last re-derived: 2026-12-08 (`users` collection & field guards re-derived across all four audiences; see `tests/int/admin-field-locks.int.spec.ts`). This is the reference for
 "who can read or change what" across the four audiences that hit the app:
 
 - **Anonymous** — no session.
@@ -200,9 +200,12 @@ Last re-derived: 2026-12-03. This is the reference for
   type that any product still references.
 - **`pages`** cannot delete a system page; a custom page is deletable only by
   an artist assigned to its studio.
-- **`users`** cannot change another user's `roles` or `tenants`: both fields are
-  admin-only on update. Combined with `tenant` field immutability on 17
-  collections, a non-admin cannot repoint a document to another studio.
+- **`users`** cannot change their own or another user's `roles`, `tenants`, or
+  `consents`: all three fields are admin-only on create and update
+  (`adminRoleFieldAccess`) and hidden from non-admins in the Admin UI
+  (`isAdminFieldCondition`). Combined with `tenant` field immutability on 17
+  collections, a non-admin cannot escalate privileges or repoint a document to
+  another studio.
 
 ## Field-level guards
 
@@ -210,7 +213,7 @@ Collection-level access says *which rows*; these say *which columns*.
 
 | Field(s) | Collection | Guard |
 | --- | --- | --- |
-| `roles`, `tenants` | `users` | update: admin only |
+| `roles`, `tenants`, `consents` | `users` | create/update: admin only (`adminRoleFieldAccess`); hidden in Admin UI for non-admins |
 | `tenant` | 17 tenant collections | update: `immutableTenantUpdateAccess` (non-admins cannot move a document between studios) |
 | `claimToken`, `heldUntil`, `commission` | `commission-seats` | read/create/update: artists only |
 | `accessToken`, `refreshToken` | `connected-accounts` | read/create/update: admin only |
