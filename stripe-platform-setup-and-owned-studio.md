@@ -102,15 +102,15 @@ Subscribe to the following events:
 
 > [!IMPORTANT]
 > In Stripe, a **Connected accounts** webhook has a **different signing secret (`whsec_...`)** than a **Your account** webhook.
-> `src/app/api/stripe/webhooks/route.ts` currently verifies signatures using `process.env.STRIPE_WEBHOOK_SECRET` alone. Either:
-> * Configure a unified Stripe **Event Destination** / single signing secret if your Stripe dashboard offers it, **or**
-> * Add `STRIPE_CONNECT_WEBHOOK_SECRET` fallback verification in `src/app/api/stripe/webhooks/route.ts` before relying on `account.updated` webhooks in production (note: `/api/stripe/connect/status` also syncs live status on page visit as a fallback).
+> `src/lib/stripe/webhook-signature.ts` (`constructStripeWebhookEvent`) verifies incoming requests against both `STRIPE_WEBHOOK_SECRET` and `STRIPE_CONNECT_WEBHOOK_SECRET`, so configure both webhook endpoints in Account B pointing to `/api/stripe/webhooks` and set both secrets in production (note: `/api/stripe/connect/status` also syncs live status on page visit as a fallback).
 
 ### Step 6 — Set Environment Variables (Vercel / Production)
 Update your deployment env vars with **Account B's live keys**:
 * `STRIPE_SECRET_KEY=sk_live_...` (from Account B)
 * `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY=pk_live_...` (from Account B)
-* `STRIPE_WEBHOOK_SECRET=whsec_...` (from Account B's webhook endpoint)
+* `STRIPE_WEBHOOK_SECRET=whsec_...` (from Account B's "Your account" webhook endpoint)
+* `STRIPE_CONNECT_WEBHOOK_SECRET=whsec_...` (from Account B's "Connected accounts" webhook endpoint for `account.updated`)
+* Ensure `STRIPE_IS_TEST_KEY` is **unset or `false`** (`src/payload.config.ts`)
 
 ---
 
