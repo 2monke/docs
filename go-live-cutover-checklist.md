@@ -33,7 +33,7 @@ Run before cutting over (reconcile any pending branch work and uncommitted chang
    ```bash
    yarn migrate
    ```
-   Confirm all migrations through `20261208_120000_commission_reviews_block_and_demote_prices` apply cleanly.
+   Confirm all migrations through `20261211_191500_add_artist_waitlist` apply cleanly.
 
 2. **Bootstrap platform admin & platform legal pages:**
    ```bash
@@ -101,6 +101,7 @@ Cross-check against `.env.example`:
 - [ ] **No dev/test leaks:** live Stripe keys, `EMAIL_MOCK_MODE=false`, `ALLOW_E2E_SEED` unset, no `localhost` URLs in `NEXT_PUBLIC_SERVER_URL` / `NEXTAUTH_URL` / `INTEGRATIONS_REDIRECT_ORIGIN`.
 - [ ] **Domain & CSP alignment:** `NEXT_PUBLIC_ROOT_DOMAIN`, `COOKIE_DOMAIN`, and `NEXT_PUBLIC_COOKIE_DOMAIN` match the production domain. If the live root domain is anything other than `2monke.com` / `2monke.xyz`, update `src/lib/security/csp.js` (`PLATFORM_FRAME_ANCESTORS` / `frame-src`) and `next.config.mjs`.
 - [ ] **Private storage & push keys:** `S3_PRIVATE_BUCKET` set; `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` / `VAPID_SUBJECT` generated once and locked.
+- [ ] **Rate limiting & bot protection (required for `/waitlist` and public forms):** `UPSTASH_REDIS_REST_URL` + `UPSTASH_REDIS_REST_TOKEN` and `NEXT_PUBLIC_TURNSTILE_SITE_KEY` + `TURNSTILE_SECRET_KEY` are set to real production values (not placeholders) — both fail open if absent or left as `.env.example` placeholders.
 - [ ] **Prod lockout endpoints:**
   - `POST /api/seed` returns `403`.
   - `GET /api/diag/pool` returns `401` anonymously and healthy pool stats (`max: 5`) for admin.
@@ -123,7 +124,7 @@ Cross-check against `.env.example`:
 - [ ] **Full commission lifecycle:** open sprint → `/apply` + presigned S3 PUT → QStash AI quote (`/api/webhooks/ai-process`) → artist approves/prices → customer pays → item enters `Queue` with weighted checklist → artist/customer chat → private deliverable (`RawMedia`) upload & `/api/deliverables/[id]` download → `CommissionReview` moderation → renders in `commissionReviews` block.
 - [ ] **Closed/full commission round:** `/apply` cleanly blocks new submissions and displays upcoming-round teaser when configured.
 - [ ] **Host route boundaries:**
-  - Platform root serves `/`, `/discover`, `/studios`, `/how-to`, `/tos`, `/privacy-policy`, and returns `404` on studio-only routes (`/shop`, `/queue`, `/tip`, `/prices`, `/apply`).
+  - Platform root serves `/`, `/waitlist`, `/studios`, `/how-to`, `/tos`, `/privacy-policy` (and `/discover` when `DISCOVER_ENABLED=true`, otherwise `/discover` redirects to `/`), and returns `404` on studio-only routes (`/shop`, `/queue`, `/tip`, `/prices`, `/apply`).
   - Studio host serves studio legal pages (never platform fallback) and redirects `/onboarding` → `/`.
   - Random nonexistent subdomain (`nope-123.<root>`) returns `404` via negative cache (no Postgres hit on repeat).
 - [ ] **Tenant & audience isolation:**

@@ -2,7 +2,7 @@
 
 Derived from the collection and access-control source on
 `fix/multi-tenant-isolation-hardening` at `87e948bf`.
-Last re-derived: 2026-12-08 (`users` collection & field guards re-derived across all four audiences; see `tests/int/admin-field-locks.int.spec.ts`). This is the reference for
+Last re-derived: 2026-12-11 (`artist-waitlist` collection derived across all four audiences; see `tests/int/artist-waitlist.int.spec.ts`; `users` field guards verified in `tests/int/admin-field-locks.int.spec.ts`). This is the reference for
 "who can read or change what" across the four audiences that hit the app:
 
 - **Anonymous** — no session.
@@ -43,6 +43,7 @@ Last re-derived: 2026-12-08 (`users` collection & field guards re-derived across
 | Collection | Anonymous | Customer | Artist | Admin |
 | --- | --- | --- | --- | --- |
 | `announcements` | host | host | tenant | all* |
+| `artist-waitlist` | — | — | — | all |
 | `artists` | all | all | own + studio roster | all |
 | `chat-messages` | — | own rooms | tenant | all* |
 | `chat-rooms` | — | own rooms | tenant | all* |
@@ -107,6 +108,7 @@ Last re-derived: 2026-12-08 (`users` collection & field guards re-derived across
 | Collection | Anonymous | Customer | Artist | Admin |
 | --- | --- | --- | --- | --- |
 | `announcements` | — | — | tenant | all |
+| `artist-waitlist` | — | — | — | all |
 | `artists` | — | — | own (one profile per user) | all |
 | `chat-messages` | — | — | — | all |
 | `chat-rooms` | — | — | tenant | all |
@@ -154,6 +156,7 @@ Last re-derived: 2026-12-08 (`users` collection & field guards re-derived across
 - **`customers` creation is open** — that is registration. Registration is a
   Server Action and Payload's own create path; the field guards below still
   apply.
+- **`artist-waitlist` is admin-only over REST/GraphQL.** Public signups from `/waitlist` go exclusively through `joinWaitlistAction`, which validates fields, enforces `waitlistRateLimiter` + Cloudflare Turnstile, deduplicates emails, writes with `overrideAccess`, and sends a confirmation email.
 - **`commissions` are customer-created.** Artists do not create commissions;
   they manage them after submission.
 
@@ -162,6 +165,7 @@ Last re-derived: 2026-12-08 (`users` collection & field guards re-derived across
 | Collection | Update | Delete |
 | --- | --- | --- |
 | `announcements` | tenant / admin | tenant / admin |
+| `artist-waitlist` | admin | admin |
 | `artists` | own / admin | admin |
 | `chat-messages` | nobody | tenant / admin |
 | `chat-rooms` | tenant / admin | tenant / admin |
